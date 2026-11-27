@@ -13,8 +13,8 @@ use crate::github::triage::{
     find_and_parse_unrolled_build_comment, triage_body_end_marker, triage_body_start_marker,
 };
 use database::{
-    BenchmarkRequest, BenchmarkRequestInsertResult, CodegenBackend, Profile, Target,
-    parse_backends, parse_benchmarks, parse_profiles, parse_targets,
+    BenchmarkRequest, BenchmarkRequestCancelResult, BenchmarkRequestInsertResult, CodegenBackend,
+    Profile, Target, parse_backends, parse_benchmarks, parse_profiles, parse_targets,
 };
 use futures::stream::{FuturesUnordered, StreamExt};
 use hashbrown::HashMap;
@@ -272,6 +272,15 @@ async fn handle_rust_timer(
                     main_client.post_comment(issue.number, error).await;
                 }
             };
+        }
+        Ok(RustTimerCommand::Cancel) => {
+            let conn = ctxt.conn().await;
+            let msg = match conn.cancel_benchmark_request(issue.number).await {
+                Ok(BenchmarkRequestCancelResult::Cancelled) => "Benchmark request successfully cancelled".to_string(),
+                Ok(BenchmarkRequestCancelResult::NothingToCancel) => "No benchmark request found to cancel. Note that benchmark requests cannot be cancelled once they started running.".to_string(),
+                Err(err) => format!("Failed to cancel benchmark request: {err}"),
+            };
+            main_client.post_comment(issue.number, msg).await;
         }
         Ok(RustTimerCommand::Triage(cmd)) => {
             handle_triage_command(&ctxt, main_client, &issue, cmd).await;
@@ -544,6 +553,7 @@ fn parse_command(body: &str) -> Result<RustTimerCommand<'_>, String> {
     Ok(match cmd {
         "queue" => RustTimerCommand::Queue(parse_queue_command_args(args)?),
         "build" => RustTimerCommand::Build(parse_build_command_args(args)?),
+        "cancel" => RustTimerCommand::Cancel,
         "triage" => RustTimerCommand::Triage(parse_triage_command_args(args)?),
         _ => return Err(format!("Unknown rust-timer command: {cmd}")),
     })
@@ -709,6 +719,9 @@ enum RustTimerCommand<'a> {
     Queue(QueueCommand<'a>),
     /// `@rust-timer build $commit` will queue a perf run for the given `$commit`.
     Build(BuildCommand<'a>),
+    /// `@rust-timer cancel` will cancel any perf runs on this PR.
+    /// This cannot be used when the perf run already started.
+    Cancel,
     /// This command is meant to be executed on a rollup,
     /// to help identify the culprit of performance regressions/improvements of that rollup.
     /// It takes a space-separated list of `$commits` SHAs, and queues a perf run for each commit.
