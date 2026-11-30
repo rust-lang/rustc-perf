@@ -1,0 +1,11 @@
+diff --git a/src/sources/path.rs b/src/sources/path.rs
+--- a/src/sources/path.rs	(revision 544de0e2254a67f61a96221172e1b3a2a8eabba7)
++++ b/src/sources/path.rs	(date 1796121749100)
+@@ -59,6 +59,7 @@
+     /// Preloads a package for this source. The source is assumed that it has
+     /// yet loaded any other packages.
+     pub fn preload_with(pkg: Package, gctx: &'gctx GlobalContext) -> Self {
++        println!("testing");
+         let source_id = pkg.package_id().source_id();
+         let path = pkg.root().to_owned();
+         Self {
