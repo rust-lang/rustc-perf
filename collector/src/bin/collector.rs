@@ -2378,37 +2378,59 @@ async fn bench_compile(
         config: &CompileBenchmarkConfig,
         errors: &BenchmarkErrors,
         pool: &Pool,
+        use_transaction: bool,
         benchmark_name: &BenchmarkName,
         category: Category,
         print_intro: &dyn Fn(),
         measure: F,
     ) {
+        maybe_with_transaction(pool, use_transaction, async |conn| {
+            let (supports_stable, category) = category.db_representation();
+            conn.record_compile_benchmark(&benchmark_name.0, Some(supports_stable), category)
+                .await;
+            print_intro();
+            let mut processor = BenchProcessor::new(
+                &mut *conn,
+                benchmark_name,
+                &shared.artifact_id,
+                collector,
+                config.self_profile_storage.as_deref(),
+            );
+            let result = measure(&mut processor).await;
+            if let Err(s) = result {
+                eprintln!(
+                    "collector error: Failed to benchmark '{benchmark_name}', recorded: {s:#}"
+                );
+                errors.incr_error();
+                conn.record_error(
+                    collector.artifact_row_id,
+                    &benchmark_name.0,
+                    &format!("{s:?}"),
+                    shared.job_id,
+                )
+                .await;
+            } else {
+                errors.incr_success();
+            };
+        })
+        .await
+    }
+
+    /// Runs `f` on the pool, if `transaction` is true with a transaction, otherwise directly without a transaction.
+    async fn maybe_with_transaction<R>(
+        pool: &Pool,
+        use_transaction: bool,
+        f: impl AsyncFnOnce(&mut dyn Connection) -> R,
+    ) -> R {
         let mut conn = pool.connection().await;
-        let (supports_stable, category) = category.db_representation();
-        conn.record_compile_benchmark(&benchmark_name.0, Some(supports_stable), category)
-            .await;
-        print_intro();
-        let mut processor = BenchProcessor::new(
-            &mut *conn,
-            benchmark_name,
-            &shared.artifact_id,
-            collector,
-            config.self_profile_storage.as_deref(),
-        );
-        let result = measure(&mut processor).await;
-        if let Err(s) = result {
-            eprintln!("collector error: Failed to benchmark '{benchmark_name}', recorded: {s:#}");
-            errors.incr_error();
-            conn.record_error(
-                collector.artifact_row_id,
-                &benchmark_name.0,
-                &format!("{s:?}"),
-                shared.job_id,
-            )
-            .await;
+        if use_transaction {
+            let mut tx = conn.transaction().await;
+            let res = f(tx.conn()).await;
+            tx.commit().await.expect("committed");
+            res
         } else {
-            errors.incr_success();
-        };
+            f(&mut *conn).await
+        }
     }
 
     // Prepare normal benchmarks in parallel, limit threads to keep memory usage under control
@@ -2439,6 +2461,8 @@ async fn bench_compile(
                 &config,
                 &errors,
                 pool,
+                // use a transaction when serial, but not when parallel because sqlite cannot handle this
+                config.benchmark_jobs == 1,
                 &benchmark.name,
                 benchmark.category(),
                 &|| {
@@ -2473,6 +2497,7 @@ async fn bench_compile(
             &config,
             &errors,
             pool,
+            true,
             &BenchmarkName("rustc".to_string()),
             Category::Primary,
             &|| eprintln!("Special benchmark commencing (due to `--bench-rustc`)"),
