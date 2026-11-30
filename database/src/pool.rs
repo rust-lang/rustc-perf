@@ -1,9 +1,9 @@
 use crate::selector::{CompileTestCase, RuntimeTestCase};
 use crate::{
     ArtifactId, ArtifactIdNumber, BenchmarkJob, BenchmarkJobConclusion, BenchmarkJobKind,
-    BenchmarkRequest, BenchmarkRequestIndex, BenchmarkRequestInsertResult, BenchmarkRequestStatus,
-    BenchmarkRequestWithErrors, BenchmarkSet, CodegenBackend, CollectorConfig, CompileBenchmark,
-    PendingBenchmarkRequests, Target,
+    BenchmarkRequest, BenchmarkRequestCancelResult, BenchmarkRequestIndex,
+    BenchmarkRequestInsertResult, BenchmarkRequestStatus, BenchmarkRequestWithErrors, BenchmarkSet,
+    CodegenBackend, CollectorConfig, CompileBenchmark, PendingBenchmarkRequests, Target,
 };
 use crate::{CollectionId, FrontendThreads, Index, Profile, Scenario};
 use chrono::{DateTime, Utc};
@@ -168,6 +168,13 @@ pub trait Connection: Send + Sync {
         &self,
         benchmark_request: &BenchmarkRequest,
     ) -> anyhow::Result<BenchmarkRequestInsertResult>;
+
+    /// Remove an in progress item to the `benchmark_requests`,
+    /// if no request for this PR exists an Error will be returned.
+    async fn cancel_benchmark_request(
+        &self,
+        pr: u32,
+    ) -> anyhow::Result<BenchmarkRequestCancelResult>;
 
     /// Load all known benchmark request SHAs and all completed benchmark requests.
     async fn load_benchmark_request_index(&self) -> anyhow::Result<BenchmarkRequestIndex>;

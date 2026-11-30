@@ -9,10 +9,11 @@ use crate::{
     BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR, BENCHMARK_REQUEST_STATUS_COMPLETED_STR,
     BENCHMARK_REQUEST_STATUS_IN_PROGRESS_STR, BENCHMARK_REQUEST_STATUS_WAITING_FOR_ARTIFACTS_STR,
     BENCHMARK_REQUEST_TRY_STR, Benchmark, BenchmarkJob, BenchmarkJobConclusion, BenchmarkJobKind,
-    BenchmarkJobStatus, BenchmarkRequest, BenchmarkRequestIndex, BenchmarkRequestInsertResult,
-    BenchmarkRequestStatus, BenchmarkRequestType, BenchmarkRequestWithErrors, BenchmarkSet,
-    CodegenBackend, CollectionId, CollectorConfig, Commit, CommitType, CompileBenchmark, Date,
-    FrontendThreads, Index, PendingBenchmarkRequests, Profile, Scenario, Target, parse_benchmarks,
+    BenchmarkJobStatus, BenchmarkRequest, BenchmarkRequestCancelResult, BenchmarkRequestIndex,
+    BenchmarkRequestInsertResult, BenchmarkRequestStatus, BenchmarkRequestType,
+    BenchmarkRequestWithErrors, BenchmarkSet, CodegenBackend, CollectionId, CollectorConfig,
+    Commit, CommitType, CompileBenchmark, Date, FrontendThreads, Index, PendingBenchmarkRequests,
+    Profile, Scenario, Target, parse_benchmarks,
 };
 use anyhow::Context as _;
 use chrono::{DateTime, TimeZone, Utc};
@@ -1523,6 +1524,35 @@ where
             Ok(BenchmarkRequestInsertResult::NothingInserted)
         } else {
             Ok(BenchmarkRequestInsertResult::Inserted)
+        }
+    }
+
+    async fn cancel_benchmark_request(
+        &self,
+        pr: u32,
+    ) -> anyhow::Result<BenchmarkRequestCancelResult> {
+        let row_insert_count = self
+            .conn()
+            .execute(
+                r#"
+                DELETE FROM benchmark_request
+                WHERE pr = $1
+                AND commit_type = $2
+                AND status IN ($3, $4)
+            "#,
+                &[
+                    &pr,
+                    &BENCHMARK_REQUEST_TRY_STR,
+                    &BENCHMARK_REQUEST_STATUS_WAITING_FOR_ARTIFACTS_STR,
+                    &BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR,
+                ],
+            )
+            .await
+            .context("Failed to delete benchmark request")?;
+        if row_insert_count == 0 {
+            Ok(BenchmarkRequestCancelResult::Cancelled)
+        } else {
+            Ok(BenchmarkRequestCancelResult::NothingToCancel)
         }
     }
 

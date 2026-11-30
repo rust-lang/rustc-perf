@@ -1191,6 +1191,16 @@ pub enum BenchmarkRequestInsertResult {
     NothingInserted,
 }
 
+/// Result of inserting into the database
+#[derive(Debug, Clone, PartialEq)]
+pub enum BenchmarkRequestCancelResult {
+    /// The request was removed from the database
+    Cancelled,
+    /// The request was not removed from the database, as
+    /// there was nothing to remove.
+    NothingToCancel,
+}
+
 fn parse_comma_separated<T>(raw_string: &str) -> Result<Vec<T>, <T as FromStr>::Err>
 where
     T: FromStr,
