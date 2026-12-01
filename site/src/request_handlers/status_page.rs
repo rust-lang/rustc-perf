@@ -189,9 +189,10 @@ fn request_to_ui(
 ) -> status::BenchmarkRequest {
     let (completed_at, duration_s) = match req.status() {
         BenchmarkRequestStatus::WaitingForArtifacts => (estimated_end, None),
-        BenchmarkRequestStatus::ArtifactsReady => (estimated_end, None),
-        BenchmarkRequestStatus::InProgress => (estimated_end, None),
+        BenchmarkRequestStatus::ArtifactsReady { .. } => (estimated_end, None),
+        BenchmarkRequestStatus::InProgress { .. } => (estimated_end, None),
         BenchmarkRequestStatus::Completed {
+            artifact_at: _,
             completed_at,
             duration,
         } => (Some(completed_at), Some(duration.as_secs())),
@@ -201,8 +202,8 @@ fn request_to_ui(
         pr: req.pr(),
         status: match req.status() {
             BenchmarkRequestStatus::WaitingForArtifacts => unreachable!(),
-            BenchmarkRequestStatus::ArtifactsReady => status::BenchmarkRequestStatus::Queued,
-            BenchmarkRequestStatus::InProgress => status::BenchmarkRequestStatus::InProgress,
+            BenchmarkRequestStatus::ArtifactsReady { .. } => status::BenchmarkRequestStatus::Queued,
+            BenchmarkRequestStatus::InProgress { .. } => status::BenchmarkRequestStatus::InProgress,
             BenchmarkRequestStatus::Completed { .. } => status::BenchmarkRequestStatus::Completed,
         },
         request_type: match req.commit_type() {

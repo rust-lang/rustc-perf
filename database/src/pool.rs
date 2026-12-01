@@ -650,9 +650,14 @@ mod tests {
                 .await;
             ctx.complete_request("parent-sha-2").await;
 
-            db.update_benchmark_request_status("sha-2", BenchmarkRequestStatus::InProgress)
-                .await
-                .unwrap();
+            db.update_benchmark_request_status(
+                "sha-2",
+                BenchmarkRequestStatus::InProgress {
+                    artifact_at: Utc::now(),
+                },
+            )
+            .await
+            .unwrap();
 
             let pending = db.load_pending_benchmark_requests().await.unwrap();
             let requests = pending.requests;
@@ -703,7 +708,7 @@ mod tests {
             assert_eq!(req.profiles, req_db.profiles);
             assert!(matches!(
                 req_db.status,
-                BenchmarkRequestStatus::ArtifactsReady
+                BenchmarkRequestStatus::ArtifactsReady { .. }
             ));
             assert!(matches!(
                 req_db.commit_type,
@@ -734,8 +739,9 @@ mod tests {
             );
 
             db.insert_benchmark_request(&req).await.unwrap();
+            let artifact_at = Utc::now();
             assert!(
-                db.attach_shas_to_try_benchmark_request(42, "sha1", "sha-parent-1", Utc::now())
+                db.attach_shas_to_try_benchmark_request(42, "sha1", "sha-parent-1", artifact_at)
                     .await
                     .unwrap()
             );
@@ -753,6 +759,7 @@ mod tests {
             assert_eq!(req.targets, loaded.targets);
             assert_eq!(req.benchmarks, loaded.benchmarks);
             assert_eq!(req.priority, loaded.priority);
+            std::assert_matches!(loaded.status, BenchmarkRequestStatus::ArtifactsReady { .. });
 
             Ok(ctx)
         })

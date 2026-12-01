@@ -116,7 +116,8 @@ fn sort_benchmark_requests(pending: PendingBenchmarkRequests) -> Vec<BenchmarkRe
 
     // Ensure all the items are ready to be sorted
     assert!(pending.iter().all(|bmr| {
-        bmr.status() == BenchmarkRequestStatus::ArtifactsReady && (bmr.is_master() || bmr.is_try())
+        matches!(bmr.status(), BenchmarkRequestStatus::ArtifactsReady { .. })
+            && (bmr.is_master() || bmr.is_try())
     }));
 
     let mut finished = 0;
@@ -207,7 +208,7 @@ pub async fn build_queue(
     let mut queue: Vec<BenchmarkRequest> = pending
         .requests
         .extract_if(.., |request| {
-            matches!(request.status(), BenchmarkRequestStatus::InProgress)
+            matches!(request.status(), BenchmarkRequestStatus::InProgress { .. })
         })
         .collect();
 
@@ -517,7 +518,12 @@ pub async fn enqueue_benchmark_request(
     }
 
     tx.conn()
-        .update_benchmark_request_status(request_tag, BenchmarkRequestStatus::InProgress)
+        .update_benchmark_request_status(
+            request_tag,
+            BenchmarkRequestStatus::InProgress {
+                artifact_at: Utc::now(),
+            },
+        )
         .await
         .context("Updating benchmark request status to in progress")?;
     tx.commit().await.context("Transaction commit")?;
@@ -543,7 +549,7 @@ async fn process_benchmark_requests(
 
     for request in queue {
         match request.status() {
-            BenchmarkRequestStatus::InProgress => {
+            BenchmarkRequestStatus::InProgress { .. } => {
                 let tag = request.tag().expect("In progress request without a tag");
                 if conn
                     .maybe_mark_benchmark_request_as_completed(tag)
@@ -556,7 +562,7 @@ async fn process_benchmark_requests(
                 }
                 break;
             }
-            BenchmarkRequestStatus::ArtifactsReady => {
+            BenchmarkRequestStatus::ArtifactsReady { .. } => {
                 enqueue_benchmark_request(conn, &request)
                     .await
                     .context("cannot enqueue benchmark request")?;
@@ -901,9 +907,14 @@ mod tests {
             db.attach_shas_to_try_benchmark_request(16, "try1", "rrr", Utc::now())
                 .await
                 .unwrap();
-            db.update_benchmark_request_status("try1", BenchmarkRequestStatus::InProgress)
-                .await
-                .unwrap();
+            db.update_benchmark_request_status(
+                "try1",
+                BenchmarkRequestStatus::InProgress {
+                    artifact_at: Utc::now(),
+                },
+            )
+            .await
+            .unwrap();
             db.attach_shas_to_try_benchmark_request(17, "baz", "foo", Utc::now())
                 .await
                 .unwrap();

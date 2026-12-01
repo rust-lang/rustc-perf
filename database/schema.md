@@ -225,7 +225,8 @@ Columns:
 * **pr** (`int`): Pull request number associated with the master/try commit.
   * `NULL` for release requests.
 * **created_at** (`timestamptz NOT NULL`): Datetime when the request was created.
-* **completed_at** (`timestamptz`): Datetime when the request was completed.
+* **artifact_at** (`timestamptz`): Datetime when the artifact became available. This is guaranteed to be `NOT NULL` when `status` is not `waiting-for-artifacts`.
+* **completed_at** (`timestamptz`): Datetime when the request was completed. This is guaranteed to be `NOT NULL` when `status` is `completed`.
 * **status** (`text NOT NULL`): Current status of the benchmark request.
   * `waiting-for-artifacts`: A try request waiting for compiler artifacts.
   * `artifacts-ready`: Request that has compiler artifacts ready and can be benchmarked.

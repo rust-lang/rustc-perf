@@ -919,9 +919,14 @@ pub struct ArtifactCollection {
 #[derive(Debug, Copy, Clone, PartialEq)]
 pub enum BenchmarkRequestStatus {
     WaitingForArtifacts,
-    ArtifactsReady,
-    InProgress,
+    ArtifactsReady {
+        artifact_at: DateTime<Utc>,
+    },
+    InProgress {
+        artifact_at: DateTime<Utc>,
+    },
     Completed {
+        artifact_at: DateTime<Utc>,
         completed_at: DateTime<Utc>,
         duration: Duration,
     },
@@ -936,22 +941,34 @@ impl BenchmarkRequestStatus {
     pub fn as_str(&self) -> &str {
         match self {
             Self::WaitingForArtifacts => BENCHMARK_REQUEST_STATUS_WAITING_FOR_ARTIFACTS_STR,
-            Self::ArtifactsReady => BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR,
-            Self::InProgress => BENCHMARK_REQUEST_STATUS_IN_PROGRESS_STR,
+            Self::ArtifactsReady { .. } => BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR,
+            Self::InProgress { .. } => BENCHMARK_REQUEST_STATUS_IN_PROGRESS_STR,
             Self::Completed { .. } => BENCHMARK_REQUEST_STATUS_COMPLETED_STR,
         }
     }
 
-    pub(crate) fn from_str_and_completion_date(
+    pub(crate) fn from_str_and_dates(
         text: &str,
+        artifact_date: Option<DateTime<Utc>>,
         completion_date: Option<DateTime<Utc>>,
         duration_ms: Option<i32>,
     ) -> anyhow::Result<Self> {
         match text {
             BENCHMARK_REQUEST_STATUS_WAITING_FOR_ARTIFACTS_STR => Ok(Self::WaitingForArtifacts),
-            BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR => Ok(Self::ArtifactsReady),
-            BENCHMARK_REQUEST_STATUS_IN_PROGRESS_STR => Ok(Self::InProgress),
+            BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR => Ok(Self::ArtifactsReady {
+                artifact_at: artifact_date.ok_or_else(|| {
+                    anyhow!("No artifact date for a ready BenchmarkRequestStatus")
+                })?,
+            }),
+            BENCHMARK_REQUEST_STATUS_IN_PROGRESS_STR => Ok(Self::InProgress {
+                artifact_at: artifact_date.ok_or_else(|| {
+                    anyhow!("No artifact date for an in progress BenchmarkRequestStatus")
+                })?,
+            }),
             BENCHMARK_REQUEST_STATUS_COMPLETED_STR => Ok(Self::Completed {
+                artifact_at: artifact_date.ok_or_else(|| {
+                    anyhow!("No artifact date for a completed BenchmarkRequestStatus")
+                })?,
                 completed_at: completion_date.ok_or_else(|| {
                     anyhow!("No completion date for a completed BenchmarkRequestStatus")
                 })?,
@@ -1019,13 +1036,14 @@ pub struct BenchmarkRequest {
 impl BenchmarkRequest {
     /// Create a release benchmark request that is in the `ArtifactsReady` status.
     pub fn create_release(tag: &str, commit_date: DateTime<Utc>) -> Self {
+        let now = Utc::now();
         Self {
             commit_type: BenchmarkRequestType::Release {
                 tag: tag.to_string(),
             },
             commit_date: Some(commit_date),
-            created_at: Utc::now(),
-            status: BenchmarkRequestStatus::ArtifactsReady,
+            created_at: now,
+            status: BenchmarkRequestStatus::ArtifactsReady { artifact_at: now },
             backends: String::new(),
             profiles: String::new(),
             targets: String::new(),
@@ -1062,6 +1080,7 @@ impl BenchmarkRequest {
 
     /// Create a master benchmark request that is in the `ArtifactsReady` status.
     pub fn create_master(sha: &str, parent_sha: &str, pr: u32, commit_date: DateTime<Utc>) -> Self {
+        let now = Utc::now();
         Self {
             commit_type: BenchmarkRequestType::Master {
                 pr,
@@ -1069,8 +1088,8 @@ impl BenchmarkRequest {
                 parent_sha: parent_sha.to_string(),
             },
             commit_date: Some(commit_date),
-            created_at: Utc::now(),
-            status: BenchmarkRequestStatus::ArtifactsReady,
+            created_at: now,
+            status: BenchmarkRequestStatus::ArtifactsReady { artifact_at: now },
             backends: String::new(),
             profiles: String::new(),
             targets: String::new(),
@@ -1177,7 +1196,7 @@ impl BenchmarkRequest {
     }
 
     pub fn is_in_progress(&self) -> bool {
-        matches!(self.status, BenchmarkRequestStatus::InProgress)
+        matches!(self.status, BenchmarkRequestStatus::InProgress { .. })
     }
 }
 
