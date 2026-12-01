@@ -1,0 +1,12 @@
+diff --git a/src/sources/registry/http_remote.rs b/src/sources/registry/http_remote.rs
+--- a/src/sources/registry/http_remote.rs	(revision abe96ce5a5c35c80af8cee28c21987592861b8c8)
++++ b/src/sources/registry/http_remote.rs	(date 1796130273104)
+@@ -532,6 +532,8 @@
+             trace!(target: "network", "including authorization for {}", full_url);
+         }
+ 
++        println!("A new println deep in an async state machine!");
++
+         let response = self
+             .gctx
+             .http_async()?
