@@ -161,7 +161,11 @@ fn sort_benchmark_requests(pending: PendingBenchmarkRequests) -> Vec<BenchmarkRe
             (
                 // Higher priority requests go first
                 Reverse(bmr.priority()),
-                // Older requests take priority
+                // Older requests take priority, measured by when artifacts become available
+                match bmr.status() {
+                    BenchmarkRequestStatus::ArtifactsReady { artifact_at } => artifact_at,
+                    _ => unreachable!("This method is only called with requests that are in the `ArtifactsReady` state")
+                },
                 bmr.created_at(),
                 // Order master commits before try commits
                 if bmr.is_master() { 0 } else { 1 },
