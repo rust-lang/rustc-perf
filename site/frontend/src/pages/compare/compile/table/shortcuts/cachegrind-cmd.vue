@@ -41,7 +41,7 @@ const firstCommit = computed(() => {
 
 <style scoped lang="scss">
 pre {
-  background-color: #eeeeee;
+  background-color: var(--color-surface-code);
 }
 
 code {

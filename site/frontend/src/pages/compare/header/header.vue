@@ -121,7 +121,7 @@ const after = computed(() =>
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: #8dcc8d;
+  background: var(--color-compare-arrow);
   padding: 5px;
 }
 .not-continuous {
@@ -129,7 +129,7 @@ const after = computed(() =>
   flex-direction: column;
   justify-content: center;
   text-align: center;
-  background: #cc3300;
+  background: var(--color-compare-warning);
   border: 1px solid;
   cursor: help;
 }

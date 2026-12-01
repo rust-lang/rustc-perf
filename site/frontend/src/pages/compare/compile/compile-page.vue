@@ -429,6 +429,6 @@ const filteredSummary = computed(() => computeSummary(comparisons.value));
 </template>
 <style lang="scss" scoped>
 .warning {
-  color: red;
+  color: var(--color-positive);
 }
 </style>

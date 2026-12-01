@@ -45,7 +45,7 @@ const props = defineProps<{
 }
 
 pre {
-  background-color: #eeeeee;
+  background-color: var(--color-surface-code);
 }
 
 code {

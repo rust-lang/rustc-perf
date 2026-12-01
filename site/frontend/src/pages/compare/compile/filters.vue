@@ -471,43 +471,10 @@ const opened = createPersistedRef(PREF_FILTERS_OPENED);
 </template>
 
 <style scoped lang="scss">
+@use "../filters.scss" as *;
+
 .section-heading {
-  font-size: 16px;
   width: 200px;
-}
-
-#filter {
-  margin-left: 52px;
-}
-
-.states-list {
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.section-list-wrapper {
-  flex-direction: column;
-}
-
-@media (min-width: 760px) {
-  .states-list {
-    justify-content: start;
-    flex-direction: row;
-    align-items: center;
-    width: 80%;
-  }
-
-  .section-list-wrapper {
-    flex-direction: row;
-  }
-}
-
-.states-list > li {
-  margin-right: 15px;
 }
 
 .label {

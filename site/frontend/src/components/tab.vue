@@ -24,8 +24,8 @@ const props = defineProps<{
   min-height: 60px;
   padding: 5px;
   text-align: center;
-  border: 2px dotted #cccccc;
-  border-radius: 5px;
+  border: 2px dotted var(--color-border-muted);
+  border-radius: var(--radius-sm);
   cursor: pointer;
 
   &:hover {
@@ -42,7 +42,7 @@ const props = defineProps<{
         content: "";
         position: absolute;
         right: -17px;
-        border-right: 1px solid black;
+        border-right: 1px solid var(--color-border);
         top: 20%;
         bottom: 20%;
       }
@@ -58,7 +58,7 @@ const props = defineProps<{
 
 .selected {
   border-style: solid;
-  border-color: black;
+  border-color: var(--color-border);
 }
 
 .summary {

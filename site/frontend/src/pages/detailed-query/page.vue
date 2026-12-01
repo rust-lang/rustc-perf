@@ -543,25 +543,20 @@ thead th {
   padding-left: 1em;
 }
 
-.positive {
-  color: red;
-  font-weight: bold;
-}
-
+.positive,
 .negative {
-  color: green;
   font-weight: bold;
 }
 
 .neutral {
-  color: #666;
+  color: var(--color-text-muted);
 }
 
 .total-row {
   font-weight: bold;
-  background-color: #eee !important;
-  border-top: 1px solid black;
-  border-bottom: 1px solid black;
+  background-color: var(--color-surface-muted) !important;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
 #primary-table td,
@@ -571,14 +566,14 @@ thead th {
 }
 
 #primary-table tr:nth-child(2n + 1) {
-  background-color: #f9f9f9;
+  background-color: var(--color-surface-subtle);
 }
 
 #primary-table tr:nth-child(1) {
-  background-color: #eee;
+  background-color: var(--color-surface-muted);
   font-weight: bold;
-  border-top: 1px solid black;
-  border-bottom: 1px solid black;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .header-sort::after {
@@ -594,8 +589,8 @@ thead th {
 }
 
 code {
-  background-color: #eee;
-  border-radius: 3px;
+  background-color: var(--color-surface-muted);
+  border-radius: var(--radius-xs);
   user-select: all;
 }
 

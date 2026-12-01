@@ -442,13 +442,13 @@ loadStatusData(loading);
 
     &:hover {
       cursor: pointer;
-      background-color: #f7f7f7;
+      background-color: var(--color-surface-hover);
     }
   }
 }
 .error {
   padding: 10px;
-  background-color: #f7f7f7;
+  background-color: var(--color-surface-hover);
   max-width: 100%;
   white-space: pre-wrap;
   word-break: break-word;

@@ -243,17 +243,17 @@ function deactivate() {
     width: max-content;
     z-index: 99;
     padding: 10px;
-    background-color: white;
-    border: 2px solid black;
+    background-color: var(--color-bg);
+    border: 2px solid var(--color-border);
   }
 }
 
 .section:first-child {
-  border-radius: 5px 0 0 5px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
 .section:last-child {
-  border-radius: 0 5px 5px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 .legend {
@@ -282,6 +282,6 @@ function deactivate() {
 
 .active .color,
 .active.section {
-  box-shadow: inset 0 0 1px 2px #000;
+  box-shadow: inset 0 0 1px 2px var(--color-border);
 }
 </style>

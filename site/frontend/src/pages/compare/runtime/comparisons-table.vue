@@ -150,86 +150,23 @@ const unit = computed(() => {
 </template>
 
 <style scoped lang="scss">
+@use "../comparisons-table.scss" as *;
+
 .benches {
-  font-size: medium;
   table-layout: fixed;
-  border-collapse: collapse;
 
-  td,
   th {
-    padding: 0.3em;
+    text-align: center;
+    min-width: 50px;
   }
-}
 
-.benches tbody::before {
-  content: "";
-  display: block;
-  height: 10px;
-}
+  td {
+    text-align: center;
+    width: 25%;
 
-.benches tbody:first-child th {
-  text-align: center;
-}
-
-.benches tbody:not(:first-child) th {
-  border-right: dotted 1px;
-}
-
-.benches th {
-  text-align: center;
-  min-width: 50px;
-}
-
-.benches td {
-  text-align: center;
-  width: 25%;
-
-  & > .numeric-aligned {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: right;
-
-    & > div {
+    & > .numeric-aligned > div {
       width: 70px;
     }
   }
-
-  &.numeric {
-    text-align: right;
-  }
-}
-
-.bench-table {
-  margin-top: 10px;
-}
-
-.columns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 15px;
-  margin: 10px 0;
-
-  .grow {
-    flex-grow: 1;
-  }
-
-  &.graphs {
-    flex-wrap: nowrap;
-  }
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-
-  &.center-items {
-    align-items: center;
-  }
-}
-
-.graphs {
-  margin-top: 15px;
 }
 </style>

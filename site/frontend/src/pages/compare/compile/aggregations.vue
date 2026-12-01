@@ -118,7 +118,7 @@ const totalAfter = computed(() =>
 
 .aggregation-section .group {
   min-width: 45%;
-  border: 1px dotted black;
+  border: 1px dotted var(--color-border);
   padding: 5px;
   margin: 10px;
   display: flex;

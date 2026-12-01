@@ -255,7 +255,7 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
-@import "../../benchmark-detail.scss";
+@use "../../benchmark-detail.scss" as *;
 
 .shortcut {
   margin-top: 15px;
@@ -280,20 +280,5 @@ table {
   li {
     text-align: left;
   }
-}
-</style>
-
-<style>
-.u-tooltip {
-  font-size: 10pt;
-  position: absolute;
-  background: #fff;
-  display: none;
-  border: 2px solid black;
-  padding: 4px;
-  pointer-events: none;
-  z-index: 100;
-  white-space: pre;
-  font-family: monospace;
 }
 </style>

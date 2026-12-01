@@ -27,7 +27,7 @@ const summary = computed(() => props.summary);
 .main-summary {
   border: 1px dashed;
   padding: 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 
   display: flex;
   justify-content: center;

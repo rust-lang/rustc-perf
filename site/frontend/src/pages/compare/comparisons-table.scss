@@ -1,0 +1,40 @@
+.benches {
+  font-size: medium;
+  border-collapse: collapse;
+
+  td,
+  th {
+    padding: 0.3em;
+  }
+
+  tbody::before {
+    content: "";
+    display: block;
+    height: 10px;
+  }
+
+  tbody:first-child th {
+    text-align: center;
+  }
+
+  tbody:not(:first-child) th {
+    border-right: dotted 1px;
+  }
+
+  td {
+    & > .numeric-aligned {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: right;
+    }
+
+    &.numeric {
+      text-align: right;
+    }
+  }
+}
+
+.bench-table {
+  margin-top: 10px;
+}

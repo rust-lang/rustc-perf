@@ -36,7 +36,7 @@ const expanded = computed(() => isExpanded(props.id));
 
   &:hover,
   &.toggled {
-    background-color: #d6d3d35c;
+    background-color: var(--color-surface-toggle-hover);
   }
 }
 </style>
