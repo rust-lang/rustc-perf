@@ -54,8 +54,8 @@ use collector::runtime::{
 };
 use collector::runtime::{RuntimeCompilationOpts, profile_runtime};
 use collector::toolchain::{
-    SharedToolchainRequestOpts, Toolchain, ToolchainConfig, ToolchainDownloadError,
-    resolve_local_toolchain, resolve_published_toolchain, resolve_rustc_commit_toolchain_via_ci,
+    Toolchain, ToolchainConfig, ToolchainDownloadError, resolve_local_toolchain,
+    resolve_published_toolchain, resolve_rustc_commit_toolchain_via_ci,
     resolve_rustc_commit_toolchain_via_rustup,
 };
 use collector::utils::cachegrind::cachegrind_diff;
@@ -990,13 +990,12 @@ fn main_result() -> anyhow::Result<i32> {
             let get_suite = |rustc: &str, id: &str| {
                 let toolchain = rt.block_on(resolve_toolchain(
                     rustc,
-                    SharedToolchainRequestOpts {
-                        config: ToolchainConfig::default(),
-                        profiles: &[Profile::Opt],
-                        codegen_backends: &[CodegenBackend::Llvm],
-                        target_triple: &host_target_tuple,
-                        id_suffix: id,
-                    },
+                    ToolchainConfig::new(
+                        &[Profile::Opt],
+                        &[CodegenBackend::Llvm],
+                        &host_target_tuple,
+                    )
+                    .id_suffix(id),
                 ))?;
 
                 let suite = prepare_runtime_benchmark_suite(
@@ -1052,13 +1051,12 @@ fn main_result() -> anyhow::Result<i32> {
             let get_toolchain = |rustc: &str, id: &str| {
                 rt.block_on(resolve_toolchain(
                     rustc,
-                    SharedToolchainRequestOpts {
-                        config: ToolchainConfig::default(),
-                        profiles: &[Profile::Opt],
-                        codegen_backends: &[CodegenBackend::Llvm],
-                        target_triple: &host_target_tuple,
-                        id_suffix: id,
-                    },
+                    ToolchainConfig::new(
+                        &[Profile::Opt],
+                        &[CodegenBackend::Llvm],
+                        &host_target_tuple,
+                    )
+                    .id_suffix(id),
                 ))
             };
 
@@ -1095,17 +1093,11 @@ fn main_result() -> anyhow::Result<i32> {
             let host_target_tuple = require_host_target_tuple();
             let toolchain = rt.block_on(resolve_toolchain(
                 &local.rustc,
-                SharedToolchainRequestOpts {
-                    config: *ToolchainConfig::default()
-                        .rustdoc(opts.rustdoc.as_deref())
-                        .clippy(opts.clippy.as_deref())
-                        .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
-                        .id(local.id.as_deref()),
-                    profiles: &profiles,
-                    codegen_backends: &backends,
-                    target_triple: &host_target_tuple,
-                    id_suffix: "",
-                },
+                ToolchainConfig::new(&profiles, &backends, &host_target_tuple)
+                    .rustdoc(opts.rustdoc.as_deref())
+                    .clippy(opts.clippy.as_deref())
+                    .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
+                    .id(local.id.as_deref()),
             ))?;
 
             let mut benchmarks = get_compile_benchmarks(&compile_benchmark_dir, (&local).into())?;
@@ -1206,17 +1198,12 @@ fn main_result() -> anyhow::Result<i32> {
                 |rustc: &str, suffix: &str| -> anyhow::Result<String> {
                     let toolchain = rt.block_on(resolve_toolchain(
                         rustc,
-                        SharedToolchainRequestOpts {
-                            config: *ToolchainConfig::default()
-                                .rustdoc(opts.rustdoc.as_deref())
-                                .clippy(opts.clippy.as_deref())
-                                .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
-                                .id(local.id.as_deref()),
-                            profiles,
-                            codegen_backends: backends,
-                            target_triple: &host_target_tuple,
-                            id_suffix: suffix,
-                        },
+                        ToolchainConfig::new(profiles, backends, &host_target_tuple)
+                            .rustdoc(opts.rustdoc.as_deref())
+                            .clippy(opts.clippy.as_deref())
+                            .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
+                            .id(local.id.as_deref())
+                            .id_suffix(suffix),
                     ))?;
                     let id = toolchain.id.clone();
                     profile_compile(
@@ -1436,12 +1423,12 @@ fn get_host_tuple_from_rustc(rustc: &str) -> anyhow::Result<String> {
 /// Resolves a toolchain request based on the passed `rustc` identifier.
 async fn resolve_toolchain<'a>(
     rustc: &'a str,
-    opts: SharedToolchainRequestOpts<'a>,
+    config: ToolchainConfig<'a>,
 ) -> anyhow::Result<Toolchain> {
     if let Some(toolchain_id) = rustc.strip_prefix("+") {
-        resolve_rustc_commit_toolchain_via_rustup(toolchain_id, opts).await
+        resolve_rustc_commit_toolchain_via_rustup(toolchain_id, config).await
     } else {
-        resolve_local_toolchain(Path::new(rustc), opts)
+        resolve_local_toolchain(Path::new(rustc), config)
     }
 }
 
@@ -1909,15 +1896,13 @@ fn binary_stats_compile(
     let get_toolchain = |rustc: &str, codegen_backend: CodegenBackend| {
         rt.block_on(resolve_toolchain(
             rustc,
-            SharedToolchainRequestOpts {
-                config: *ToolchainConfig::default()
-                    .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
-                    .id(local.id.as_deref()),
-                profiles: &[Profile::Debug, Profile::Opt],
-                codegen_backends: &[codegen_backend],
+            ToolchainConfig::new(
+                &[Profile::Debug, Profile::Opt],
+                &[codegen_backend],
                 target_triple,
-                id_suffix: "",
-            },
+            )
+            .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
+            .id(local.id.as_deref()),
         ))
     };
     let toolchain = get_toolchain(&local.rustc, codegen_backend)?;
@@ -2158,15 +2143,9 @@ async fn get_local_toolchain_for_runtime_benchmarks(
 ) -> anyhow::Result<Toolchain> {
     resolve_toolchain(
         &local.rustc,
-        SharedToolchainRequestOpts {
-            config: *ToolchainConfig::default()
-                .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
-                .id(local.id.as_deref()),
-            profiles: &[Profile::Opt],
-            codegen_backends: &[CodegenBackend::Llvm],
-            target_triple,
-            id_suffix: "",
-        },
+        ToolchainConfig::new(&[Profile::Opt], &[CodegenBackend::Llvm], target_triple)
+            .cargo(local.cargo.as_deref(), local.cargo_config.as_slice())
+            .id(local.id.as_deref()),
     )
     .await
 }

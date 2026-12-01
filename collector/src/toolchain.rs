@@ -12,14 +12,6 @@ use std::{fmt, str};
 use tar::Archive;
 use xz2::bufread::XzDecoder;
 
-pub struct SharedToolchainRequestOpts<'a> {
-    pub config: ToolchainConfig<'a>,
-    pub profiles: &'a [Profile],
-    pub codegen_backends: &'a [CodegenBackend],
-    pub target_triple: &'a str,
-    pub id_suffix: &'a str,
-}
-
 /// Resolves or prepares a toolchain from a rustc commit SHA using rustup.
 ///
 /// `toolchain_id` can be either:
@@ -29,7 +21,7 @@ pub struct SharedToolchainRequestOpts<'a> {
 ///   - In this case, the toolchain is downloaded using `rustup-toolchain-install-master`.
 pub async fn resolve_rustc_commit_toolchain_via_rustup(
     toolchain_id: &str,
-    opts: SharedToolchainRequestOpts<'_>,
+    config: ToolchainConfig<'_>,
 ) -> anyhow::Result<Toolchain> {
     let output = tokio::process::Command::new("rustup")
         .args(["which", "rustc", "--toolchain", toolchain_id])
@@ -52,10 +44,10 @@ pub async fn resolve_rustc_commit_toolchain_via_rustup(
         }
 
         let mut additional_components = vec![];
-        if opts.codegen_backends.contains(&CodegenBackend::Cranelift) {
+        if config.codegen_backends.contains(&CodegenBackend::Cranelift) {
             additional_components.push("rustc-codegen-cranelift");
         }
-        if opts.profiles.contains(&Profile::Clippy) {
+        if config.profiles.contains(&Profile::Clippy) {
             additional_components.push("clippy");
         }
 
@@ -95,35 +87,32 @@ pub async fn resolve_rustc_commit_toolchain_via_rustup(
     debug!("found rustc: {rustc:?}");
 
     // When the id comes from a +toolchain, the suffix is *not* added.
-    let id = if let Some(id) = opts.config.id {
+    let id = if let Some(id) = config.id {
         let mut id = id.to_owned();
-        id.push_str(opts.id_suffix);
+        id.push_str(config.id_suffix.unwrap_or_default());
         id
     } else {
         toolchain_id.to_owned()
     };
-    toolchain_from_rustc(rustc, id, opts)
+    toolchain_from_rustc(rustc, id, config)
 }
 
 /// Creates a toolchain from a path to a local `rustc` binary.
-pub fn resolve_local_toolchain(
-    rustc: &Path,
-    opts: SharedToolchainRequestOpts,
-) -> anyhow::Result<Toolchain> {
+pub fn resolve_local_toolchain(rustc: &Path, config: ToolchainConfig) -> anyhow::Result<Toolchain> {
     let rustc = PathBuf::from(rustc)
         .canonicalize()
         .with_context(|| format!("failed to canonicalize rustc executable {rustc:?}"))?;
 
     // When specifying rustc via a path, the suffix is always added to the
     // id.
-    let mut id = if let Some(id) = opts.config.id {
+    let mut id = if let Some(id) = config.id {
         id.to_owned()
     } else {
         "Id".to_string()
     };
-    id.push_str(opts.id_suffix);
+    id.push_str(config.id_suffix.unwrap_or_default());
 
-    toolchain_from_rustc(rustc, id, opts)
+    toolchain_from_rustc(rustc, id, config)
 }
 
 /// Creates a toolchain from a *published* Rust version downloaded by rustup.
@@ -583,35 +572,65 @@ impl ToolchainComponents {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+/// Configuration that can be used to alter how a toolchain is prepared.
+#[derive(Clone, Copy)]
 pub struct ToolchainConfig<'a> {
+    profiles: &'a [Profile],
+    codegen_backends: &'a [CodegenBackend],
+    target_triple: &'a str,
     rustdoc: Option<&'a Path>,
     clippy: Option<&'a Path>,
     cargo: Option<&'a Path>,
     /// For `cargo --config <value>`.
     cargo_configs: &'a [String],
+    /// Overrides the resulting ID of the toolchain.
     id: Option<&'a str>,
+    /// Appends a suffix to the ID of the toolchain.
+    id_suffix: Option<&'a str>,
 }
 
 impl<'a> ToolchainConfig<'a> {
-    pub fn rustdoc(&mut self, rustdoc: Option<&'a Path>) -> &mut Self {
+    pub fn new(
+        profiles: &'a [Profile],
+        codegen_backends: &'a [CodegenBackend],
+        target_triple: &'a str,
+    ) -> Self {
+        Self {
+            profiles,
+            codegen_backends,
+            target_triple,
+            rustdoc: None,
+            clippy: None,
+            cargo: None,
+            cargo_configs: &[],
+            id: None,
+            id_suffix: None,
+        }
+    }
+
+    pub fn rustdoc(mut self, rustdoc: Option<&'a Path>) -> Self {
         self.rustdoc = rustdoc;
         self
     }
 
-    pub fn clippy(&mut self, clippy: Option<&'a Path>) -> &mut Self {
+    pub fn clippy(mut self, clippy: Option<&'a Path>) -> Self {
         self.clippy = clippy;
         self
     }
 
-    pub fn cargo(&mut self, cargo: Option<&'a Path>, configs: &'a [String]) -> &mut Self {
+    pub fn cargo(mut self, cargo: Option<&'a Path>, configs: &'a [String]) -> Self {
         self.cargo = cargo;
         self.cargo_configs = configs;
         self
     }
 
-    pub fn id(&mut self, id: Option<&'a str>) -> &mut Self {
+    pub fn id(mut self, id: Option<&'a str>) -> Self {
         self.id = id;
+        self
+    }
+
+    pub fn id_suffix(mut self, id_suffix: &'a str) -> Self {
+        self.id_suffix = Some(id_suffix);
         self
     }
 }
@@ -619,14 +638,14 @@ impl<'a> ToolchainConfig<'a> {
 fn toolchain_from_rustc(
     rustc: PathBuf,
     id: String,
-    opts: SharedToolchainRequestOpts<'_>,
+    config: ToolchainConfig<'_>,
 ) -> anyhow::Result<Toolchain> {
     let rustdoc =
-        if let Some(rustdoc) = &opts.config.rustdoc {
+        if let Some(rustdoc) = &config.rustdoc {
             Some(rustdoc.canonicalize().with_context(|| {
                 format!("failed to canonicalize rustdoc executable {rustdoc:?}")
             })?)
-        } else if opts.profiles.iter().any(|p| p.is_doc()) {
+        } else if config.profiles.iter().any(|p| p.is_doc()) {
             // We need a `rustdoc`. Look for one next to `rustc`.
             if let Ok(rustdoc) = rustc
                 .with_file_name("rustdoc")
@@ -646,13 +665,13 @@ fn toolchain_from_rustc(
             None
         };
 
-    let clippy = if let Some(clippy) = &opts.config.clippy {
+    let clippy = if let Some(clippy) = &config.clippy {
         Some(
             clippy
                 .canonicalize()
                 .with_context(|| format!("failed to canonicalize clippy executable {clippy:?}"))?,
         )
-    } else if opts.profiles.contains(&Profile::Clippy) {
+    } else if config.profiles.contains(&Profile::Clippy) {
         // We need a `clippy`. Look for one next to `rustc`.
         if let Ok(clippy) = rustc
             .with_file_name("clippy-driver")
@@ -671,7 +690,7 @@ fn toolchain_from_rustc(
         // No `clippy` provided, but none needed.
         None
     };
-    let cargo = if let Some(cargo) = &opts.config.cargo {
+    let cargo = if let Some(cargo) = &config.cargo {
         cargo
             .canonicalize()
             .with_context(|| format!("failed to canonicalize cargo executable {cargo:?}"))?
@@ -696,7 +715,7 @@ fn toolchain_from_rustc(
         cargo
     };
     let host_lib_dir = get_lib_dir_from_rustc(&rustc).context("Cannot find libdir for rustc")?;
-    let target_lib_dir = target_libdir_from_host_libdir(&host_lib_dir, opts.target_triple);
+    let target_lib_dir = target_libdir_from_host_libdir(&host_lib_dir, config.target_triple);
 
     let mut components = ToolchainComponents::from_binaries_and_libdir(
         rustc,
@@ -706,11 +725,11 @@ fn toolchain_from_rustc(
         &host_lib_dir,
         &target_lib_dir,
     )?;
-    components.cargo_configs = opts.config.cargo_configs.to_vec();
+    components.cargo_configs = config.cargo_configs.to_vec();
     Ok(Toolchain {
         components,
         id,
-        triple: opts.target_triple.to_string(),
+        triple: config.target_triple.to_string(),
     })
 }
 
