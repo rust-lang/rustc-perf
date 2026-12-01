@@ -1438,13 +1438,8 @@ async fn resolve_toolchain<'a>(
     rustc: &'a str,
     opts: SharedToolchainRequestOpts<'a>,
 ) -> anyhow::Result<Toolchain> {
-    if let Some(sha_like) = rustc.strip_prefix("+") {
-        if sha_like.len() != 40 {
-            return Err(anyhow::anyhow!(
-                "When using +<id> as the identifier for rustc, the `id` must correspond to a 40 character commit SHA"
-            ));
-        }
-        resolve_rustc_commit_toolchain_via_rustup(sha_like, opts).await
+    if let Some(toolchain_id) = rustc.strip_prefix("+") {
+        resolve_rustc_commit_toolchain_via_rustup(toolchain_id, opts).await
     } else {
         resolve_local_toolchain(Path::new(rustc), opts)
     }

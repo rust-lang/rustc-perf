@@ -20,20 +20,26 @@ pub struct SharedToolchainRequestOpts<'a> {
     pub id_suffix: &'a str,
 }
 
-/// Creates a toolchain from a rustc commit SHA, using `rustup-toolchain-install-master`.
+/// Resolves or prepares a toolchain from a rustc commit SHA using rustup.
+///
+/// `toolchain_id` can be either:
+/// - A name of a local toolchain (e.g. `stage1`) or a "known" toolchain name (e.g. `nightly`).
+///   - In this case, the toolchain is resolved/downloaded using `rustup`.
+/// - A 40 character commit SHA of a `rust-lang/rust` commit.
+///   - In this case, the toolchain is downloaded using `rustup-toolchain-install-master`.
 pub async fn resolve_rustc_commit_toolchain_via_rustup(
-    sha: &str,
+    toolchain_id: &str,
     opts: SharedToolchainRequestOpts<'_>,
 ) -> anyhow::Result<Toolchain> {
     let output = tokio::process::Command::new("rustup")
-        .args(["which", "rustc", "--toolchain", sha])
+        .args(["which", "rustc", "--toolchain", toolchain_id])
         .output()
         .await
         .context("failed to run `rustup which rustc`")?;
 
-    // No such toolchain exists, so let's try to install it with
-    // rustup-toolchain-install-master.
-    if !output.status.success() {
+    // rustup was not unable to resolve the toolchain.
+    // Let's try to install it with rustup-toolchain-install-master if it looks like a commit SHA.
+    if !output.status.success() && toolchain_id.len() == 40 {
         if tokio::process::Command::new("rustup-toolchain-install-master")
             .arg("-V")
             .output()
@@ -54,7 +60,7 @@ pub async fn resolve_rustc_commit_toolchain_via_rustup(
         }
 
         let mut cmd = tokio::process::Command::new("rustup-toolchain-install-master");
-        cmd.arg(sha);
+        cmd.arg(toolchain_id);
         for component in additional_components {
             cmd.arg("-c").arg(component);
         }
@@ -66,20 +72,20 @@ pub async fn resolve_rustc_commit_toolchain_via_rustup(
             .success()
         {
             return Err(anyhow::anyhow!(
-                "commit-like toolchain {sha} did not install successfully",
+                "commit-like toolchain {toolchain_id} did not install successfully",
             ));
         }
     }
 
     let output = tokio::process::Command::new("rustup")
-        .args(["which", "rustc", "--toolchain", sha])
+        .args(["which", "rustc", "--toolchain", toolchain_id])
         .output()
         .await
         .context("failed to run `rustup which rustc`")?;
 
     anyhow::ensure!(
         output.status.success(),
-        "did not manage to obtain toolchain {sha}"
+        "did not manage to obtain toolchain {toolchain_id}"
     );
 
     let s = String::from_utf8(output.stdout)
@@ -94,7 +100,7 @@ pub async fn resolve_rustc_commit_toolchain_via_rustup(
         id.push_str(opts.id_suffix);
         id
     } else {
-        sha.to_owned()
+        toolchain_id.to_owned()
     };
     toolchain_from_rustc(rustc, id, opts)
 }
