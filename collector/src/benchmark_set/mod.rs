@@ -68,6 +68,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
         vec![
             compile(AWAIT_CALL_TREE),
             compile(CARGO_0_87_1),
+            compile(CARGO_0_101_0),
             compile(BITMAPS_3_2_1),
             compile(BITMAPS_3_2_1_NEW_SOLVER),
             compile(CLAP_DERIVE_4_5_32),
@@ -140,6 +141,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
             let set_0 = vec![
                 compile(AWAIT_CALL_TREE),
                 compile(CARGO_0_87_1),
+                compile(CARGO_0_101_0),
                 compile(BITMAPS_3_2_1),
                 compile(BITMAPS_3_2_1_NEW_SOLVER),
                 compile(CLAP_DERIVE_4_5_32),

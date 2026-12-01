@@ -4,7 +4,7 @@ exclude = ["rust/src"]
 resolver = "2"
 
 [workspace.package]
-rust-version = "1.97.0"
+rust-version = "1.98.1"
 
 [workspace.dependencies]
 anyhow = "1"

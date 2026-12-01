@@ -39,7 +39,7 @@ jobs:
           rustup default $RUST_TOOLCHAIN_VERSION
           rustup component add --toolchain $RUST_TOOLCHAIN_VERSION rustfmt clippy
         env:
-          RUST_TOOLCHAIN_VERSION: 1.97.0
+          RUST_TOOLCHAIN_VERSION: 1.98.1
 
       - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
         with:
@@ -111,8 +111,8 @@ jobs:
           "Opt,DocJson",
         ]
         BENCH_INCLUDE_EXCLUDE_OPTS: [
-          "--include cargo-0.87.1,stm32f4-0.15.1,diesel-2.2.10,eza-0.21.2",
-          "--exclude cargo-0.87.1,stm32f4-0.15.1,diesel-2.2.10,eza-0.21.2",
+          "--include cargo-0.87.1,cargo-0.101.0,stm32f4-0.15.1,diesel-2.2.10,eza-0.21.2",
+          "--exclude cargo-0.87.1,cargo-0.101.0,stm32f4-0.15.1,diesel-2.2.10,eza-0.21.2",
         ]
     name: Test benchmarks on Linux
     runs-on: ubuntu-22.04
