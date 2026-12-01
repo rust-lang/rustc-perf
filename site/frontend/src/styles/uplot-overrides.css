@@ -1,0 +1,22 @@
+.uplot {
+  display: inline-block;
+  vertical-align: top;
+  width: min-content;
+}
+
+.u-over {
+  box-shadow: 0 0 0 0.5px var(--color-border-muted);
+}
+
+.u-legend {
+  text-align: left;
+  padding-left: 50px;
+}
+
+.u-inline tr {
+  margin-right: 8px;
+}
+
+.u-label {
+  font-size: 12px;
+}
