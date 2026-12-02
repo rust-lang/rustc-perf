@@ -18,7 +18,6 @@ pub(super) const TOKIO_WEBPUSH_SIMPLE: &str = "tokio-webpush-simple";
 pub(super) const AWAIT_CALL_TREE: &str = "await-call-tree";
 pub(super) const BITMAPS_3_2_1: &str = "bitmaps-3.2.1";
 pub(super) const BITMAPS_3_2_1_NEW_SOLVER: &str = "bitmaps-3.2.1-new-solver";
-pub(super) const CARGO_0_87_1: &str = "cargo-0.87.1";
 pub(super) const CARGO_0_101_0: &str = "cargo-0.101.0";
 pub(super) const CLAP_DERIVE_4_5_32: &str = "clap_derive-4.5.32";
 pub(super) const CLAP_DERIVE_4_5_32_NLL: &str = "clap_derive-4.5.32-nll";
