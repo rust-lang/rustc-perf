@@ -1,6 +1,6 @@
 {
   "cargo_rustc_opts": "-Znext-solver=coherence",
-  "cargo_opts": "--lib",
+  "cargo_opts": "--lib --features vendored-openssl",
   "runs": 1,
   "touch_file": "src/lib.rs",
   "category": "primary",
