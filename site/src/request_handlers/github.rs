@@ -278,7 +278,10 @@ async fn handle_rust_timer(
             let msg = match conn.cancel_benchmark_request(issue.number).await {
                 Ok(BenchmarkRequestCancelResult::Cancelled) => "Benchmark request successfully cancelled".to_string(),
                 Ok(BenchmarkRequestCancelResult::NothingToCancel) => "No benchmark request found to cancel. Note that benchmark requests cannot be cancelled once they started running.".to_string(),
-                Err(err) => format!("Failed to cancel benchmark request: {err}"),
+                Err(err) => {
+                    log::error!("Failed to cancel benchmark request: {err:?}");
+                    format!("Failed to cancel benchmark request: {err}")
+                },
             };
             main_client.post_comment(issue.number, msg).await;
         }
