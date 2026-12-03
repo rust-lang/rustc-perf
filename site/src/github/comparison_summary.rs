@@ -477,11 +477,11 @@ enum RollupMode {
 
 fn try_run_body(is_regression: bool, rollup_mode: RollupMode) -> String {
     let next_steps = if is_regression {
-        "\n\n**Next, please**: If you can, justify the regressions found in \
-            this try perf run in writing \
-            along with `@rustbot label: +perf-regression-triaged`. If not, \
-            fix the regressions and do another perf run. \
-            Neutral or positive results will clear the label automatically."
+        "**Next, please**: If you can, justify the regressions found in \
+        this try perf run in writing \
+        along with `@rustbot label: +perf-regression-triaged`. If not, \
+        fix the regressions and do another perf run. \
+        Neutral or positive results will clear the label automatically.\n"
     } else {
         ""
     };
@@ -510,10 +510,9 @@ it risks changing compiler perf."
 
     let sign = if is_regression { "+" } else { "-" };
     format!(
-        "
+        "{next_steps}
 Benchmarking means the PR may be perf-sensitive. \
-{rollup_comment}{next_steps}
-
+{rollup_comment}
 {rollup_instructions}
 @rustbot label: -S-waiting-on-perf {sign}perf-regression",
     )
@@ -527,11 +526,9 @@ mod tests {
     fn try_run_body_regression_never() {
         insta::assert_snapshot!(try_run_body(true, RollupMode::Never),
             @"
-
-        Benchmarking means the PR may be perf-sensitive. It's automatically marked not fit for rolling up. Overriding is possible but disadvised: it risks changing compiler perf.
-
         **Next, please**: If you can, justify the regressions found in this try perf run in writing along with `@rustbot label: +perf-regression-triaged`. If not, fix the regressions and do another perf run. Neutral or positive results will clear the label automatically.
 
+        Benchmarking means the PR may be perf-sensitive. It's automatically marked not fit for rolling up. Overriding is possible but disadvised: it risks changing compiler perf.
         @bors rollup=never rustc-perf
         @rustbot label: -S-waiting-on-perf +perf-regression
         ");
@@ -541,11 +538,9 @@ mod tests {
     fn try_run_body_regression_iffy() {
         insta::assert_snapshot!(try_run_body(true, RollupMode::Iffy),
             @"
-
-        Benchmarking means the PR may be perf-sensitive. Consider adding rollup=never if this change is not fit for rolling up.
-
         **Next, please**: If you can, justify the regressions found in this try perf run in writing along with `@rustbot label: +perf-regression-triaged`. If not, fix the regressions and do another perf run. Neutral or positive results will clear the label automatically.
 
+        Benchmarking means the PR may be perf-sensitive. Consider adding rollup=never if this change is not fit for rolling up.
         @bors rollup=iffy rustc-perf
         @rustbot label: -S-waiting-on-perf +perf-regression
         ");
@@ -555,9 +550,7 @@ mod tests {
     fn try_run_body_no_regression() {
         insta::assert_snapshot!(try_run_body(false, RollupMode::Allow),
             @"
-
         Benchmarking means the PR may be perf-sensitive. Consider adding rollup=never if this change is not fit for rolling up.
-
 
         @rustbot label: -S-waiting-on-perf -perf-regression
         ");
