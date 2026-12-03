@@ -18,8 +18,6 @@ They mostly consist of real-world crates.
 - **bitmaps-3.2.1**: A bitmaps implementation. Stresses the compiler's trait
   handling by implementing a trait `Bits` for the type `BitsImpl<N>` for every
   `N` value from 1 to 1024.
-- **cargo-0.87.1**: The Rust package manager. A large program, and an important
-  part of the Rust ecosystem.
 - **cargo-0.101.0**: The Rust package manager. A large program, and an important
   part of the Rust ecosystem.
 - **clap_derive-4.5.32**: The proc macro sub-crate of a command line argument parser library that is used by many Rust programs.
