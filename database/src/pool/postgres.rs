@@ -1541,7 +1541,7 @@ where
                 AND status IN ($3, $4)
             "#,
                 &[
-                    &pr,
+                    &(pr as i32),
                     &BENCHMARK_REQUEST_TRY_STR,
                     &BENCHMARK_REQUEST_STATUS_WAITING_FOR_ARTIFACTS_STR,
                     &BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR,
@@ -1550,9 +1550,9 @@ where
             .await
             .context("Failed to delete benchmark request")?;
         if row_insert_count == 0 {
-            Ok(BenchmarkRequestCancelResult::Cancelled)
-        } else {
             Ok(BenchmarkRequestCancelResult::NothingToCancel)
+        } else {
+            Ok(BenchmarkRequestCancelResult::Cancelled)
         }
     }
 

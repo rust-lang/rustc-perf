@@ -430,6 +430,7 @@ mod tests {
     use crate::tests::run_postgres_test;
     use crate::{BenchmarkRequestType, Commit, CommitType, Date, tests::run_db_test};
     use chrono::Utc;
+    use std::assert_matches;
     use std::collections::BTreeSet;
     use std::str::FromStr;
 
@@ -753,6 +754,28 @@ mod tests {
             assert_eq!(req.benchmarks, loaded.benchmarks);
             assert_eq!(req.priority, loaded.priority);
 
+            Ok(ctx)
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn cancel_benchmark_request() {
+        run_postgres_test(|ctx| async {
+            let db = ctx.db();
+
+            let req = BenchmarkRequest::create_try_without_artifacts(
+                42,
+                "backends",
+                "profiles",
+                "targets",
+                "benchmarks",
+                67,
+            );
+
+            db.insert_benchmark_request(&req).await.unwrap();
+            let res = db.cancel_benchmark_request(42).await.unwrap();
+            assert_matches!(res, BenchmarkRequestCancelResult::Cancelled);
             Ok(ctx)
         })
         .await;
