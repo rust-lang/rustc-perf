@@ -511,6 +511,8 @@ it risks changing compiler perf."
     let sign = if is_regression { "+" } else { "-" };
     format!(
         "{next_steps}
+If you'd like help analyzing these results, feel free to ping `@rust-lang/wg-compiler-performance`.
+
 Benchmarking means the PR may be perf-sensitive. \
 {rollup_comment}
 {rollup_instructions}
@@ -528,6 +530,8 @@ mod tests {
             @"
         **Next, please**: If you can, justify the regressions found in this try perf run in writing along with `@rustbot label: +perf-regression-triaged`. If not, fix the regressions and do another perf run. Neutral or positive results will clear the label automatically.
 
+        If you'd like help analyzing these results, feel free to ping `@rust-lang/wg-compiler-performance`.
+
         Benchmarking means the PR may be perf-sensitive. It's automatically marked not fit for rolling up. Overriding is possible but disadvised: it risks changing compiler perf.
         @bors rollup=never rustc-perf
         @rustbot label: -S-waiting-on-perf +perf-regression
@@ -540,6 +544,8 @@ mod tests {
             @"
         **Next, please**: If you can, justify the regressions found in this try perf run in writing along with `@rustbot label: +perf-regression-triaged`. If not, fix the regressions and do another perf run. Neutral or positive results will clear the label automatically.
 
+        If you'd like help analyzing these results, feel free to ping `@rust-lang/wg-compiler-performance`.
+
         Benchmarking means the PR may be perf-sensitive. Consider adding rollup=never if this change is not fit for rolling up.
         @bors rollup=iffy rustc-perf
         @rustbot label: -S-waiting-on-perf +perf-regression
@@ -550,6 +556,9 @@ mod tests {
     fn try_run_body_no_regression() {
         insta::assert_snapshot!(try_run_body(false, RollupMode::Allow),
             @"
+
+        If you'd like help analyzing these results, feel free to ping `@rust-lang/wg-compiler-performance`.
+
         Benchmarking means the PR may be perf-sensitive. Consider adding rollup=never if this change is not fit for rolling up.
 
         @rustbot label: -S-waiting-on-perf -perf-regression
