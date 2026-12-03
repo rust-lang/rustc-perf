@@ -82,7 +82,6 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
             compile(DIESEL_2_2_10),
             compile(EXTERNS),
             compile(EZA_0_21_2),
-            // We split here on x86_64 for the two machines
             compile(HELLOWORLD),
             compile(HELLOWORLD_TINY),
             compile(HTML5EVER_0_31_0),
@@ -138,7 +137,6 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
             // really care about benchmarking "performance" for them, so we don't bother splitting
             // them up.
             let set_0 = vec![
-                compile(AWAIT_CALL_TREE),
                 compile(CARGO_0_101_0),
                 compile(BITMAPS_3_2_1),
                 compile(BITMAPS_3_2_1_NEW_SOLVER),
@@ -153,10 +151,10 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
                 compile(DEREF_SIDEBAR_STRESS),
                 compile(DIESEL_2_2_10),
                 compile(EXTERNS),
-                compile(EZA_0_21_2),
-                compile(SERDE_1_0_219_NLL),
             ];
             let set_1 = vec![
+                compile(AWAIT_CALL_TREE),
+                compile(EZA_0_21_2),
                 compile(HELLOWORLD),
                 compile(HELLOWORLD_TINY),
                 compile(HTML5EVER_0_31_0),
@@ -181,6 +179,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
                 compile(RIPGREP_14_1_1_TINY),
                 compile(SERDE_1_0_219),
                 compile(SERDE_1_0_219_NEW_SOLVER),
+                compile(SERDE_1_0_219_NLL),
                 compile(SERDE_DERIVE_1_0_219),
                 compile(STM32F4_0_15_1),
                 compile(SYN_2_0_101),
