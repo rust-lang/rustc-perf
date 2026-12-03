@@ -1531,14 +1531,14 @@ where
         &self,
         pr: u32,
     ) -> anyhow::Result<BenchmarkRequestCancelResult> {
-        let row_insert_count = self
+        let row_deleted_count = self
             .conn()
             .execute(
                 r#"
                 DELETE FROM benchmark_request
                 WHERE pr = $1
                 AND commit_type = $2
-                AND status IN ($3, $4)
+                AND status IN ($3, $4);
             "#,
                 &[
                     &pr,
@@ -1549,7 +1549,7 @@ where
             )
             .await
             .context("Failed to delete benchmark request")?;
-        if row_insert_count == 0 {
+        if row_deleted_count != 0 {
             Ok(BenchmarkRequestCancelResult::Cancelled)
         } else {
             Ok(BenchmarkRequestCancelResult::NothingToCancel)
