@@ -1445,7 +1445,7 @@ fn get_host_tuple_from_rustc(rustc: &str) -> anyhow::Result<String> {
 /// Resolves a toolchain request based on the passed `rustc` identifier.
 /// It supports also:
 /// - `+<sha>` to download a toolchain from the corresponding `rust-lang/rust` commit
-/// - `+commit:<sha>` to download a toolchain from the corresponding `rust-lang/rust-clippy` commit
+/// - `+clippy:<sha>` to download a toolchain from the corresponding `rust-lang/rust-clippy` commit
 /// - `+<toolchain>` to download a toolchain with the given name using rustup
 async fn resolve_toolchain<'a>(
     rustc: &'a str,
