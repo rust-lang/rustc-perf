@@ -737,6 +737,10 @@ impl<'a> ToolchainConfig<'a> {
         self.id_suffix = Some(id_suffix);
         self
     }
+
+    pub fn get_profiles(&self) -> &[Profile] {
+        self.profiles
+    }
 }
 
 fn toolchain_from_rustc(

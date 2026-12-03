@@ -1453,6 +1453,12 @@ async fn resolve_toolchain<'a>(
 ) -> anyhow::Result<Toolchain> {
     if let Some(toolchain_id) = rustc.strip_prefix("+") {
         if let Some(sha) = toolchain_id.strip_prefix("clippy:") {
+            if !config.get_profiles().contains(&Profile::Clippy) {
+                eprintln!(
+                    "Warning: using a toolchain from Clippy's CI, but the Clippy profile is not enabled"
+                );
+            }
+
             resolve_clippy_commit_toolchain_via_ci(
                 sha,
                 Path::new(TOOLCHAIN_CACHE_DIRECTORY),
