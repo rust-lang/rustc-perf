@@ -194,16 +194,27 @@ pub async fn resolve_rustc_commit_toolchain_via_ci(
         .join("toolchain");
     fs::create_dir_all(&cache_directory).map_err(|e| ToolchainDownloadError::IO(e.into()))?;
 
+    download_rustc_toolchain_via_ci(sha, &cache_directory, target_triple, &[profile], backends)
+        .await
+}
+
+async fn download_rustc_toolchain_via_ci(
+    sha: &str,
+    cache_directory: &Path,
+    target_triple: &str,
+    profiles: &[Profile],
+    backends: &[CodegenBackend],
+) -> Result<Toolchain, ToolchainDownloadError> {
     let download = ToolchainDownload {
-        cache_directory: cache_directory.clone(),
+        cache_directory: cache_directory.to_path_buf(),
         rust_sha: sha.to_string(),
         triple: target_triple.to_string(),
     };
 
     let requires_cranelift = backends.contains(&CodegenBackend::Cranelift);
-    let requires_clippy = profile == Profile::Clippy;
+    let requires_clippy = profiles.contains(&Profile::Clippy);
 
-    let stamp = ToolchainStamp::load_from_dir(&cache_directory);
+    let stamp = ToolchainStamp::load_from_dir(cache_directory);
     match stamp {
         Ok(stamp) => {
             log::debug!("Found existing stamp for {sha}/{target_triple}: {stamp:?}");
@@ -241,7 +252,7 @@ pub async fn resolve_rustc_commit_toolchain_via_ci(
         clippy: requires_clippy,
     };
     stamp
-        .store_to_dir(&cache_directory)
+        .store_to_dir(cache_directory)
         .map_err(ToolchainDownloadError::IO)?;
 
     download
@@ -249,6 +260,98 @@ pub async fn resolve_rustc_commit_toolchain_via_ci(
         .map_err(ToolchainDownloadError::IO)
 }
 
+/// Resolve a toolchain from a `rust-lang/rust-clippy` commit SHA.
+/// The toolchain is downloaded directly from the CI builds, not through Rustup.
+/// The resulting toolchain is cached within `cache_directory`.
+pub async fn resolve_clippy_commit_toolchain_via_ci(
+    sha: &str,
+    cache_directory: &Path,
+    config: ToolchainConfig<'_>,
+) -> anyhow::Result<Toolchain> {
+    let cache_directory = cache_directory
+        .join(sha)
+        .join(config.target_triple)
+        .join("toolchain-clippy");
+    tokio::fs::create_dir_all(&cache_directory).await?;
+    let cache_directory = cache_directory.canonicalize()?;
+
+    let bindir = cache_directory.join("bin");
+
+    // Fast path to avoid downloading the Clippy component everytime
+    if bindir.join("clippy-driver").exists() {
+        return toolchain_from_rustc(bindir.join("rustc"), sha.to_string(), config);
+    }
+
+    // First, we have to download and extract the Clippy archive, which contains both the Clippy
+    // binaries, and a file with the SHA of the corresponding rustc toolchain
+    let url = format!(
+        "{CLIPPY_CI_ARTIFACTS_BASE_URL}/{sha}/clippy-{}.tar.xz",
+        config.target_triple
+    );
+    println!("Downloading Clippy toolchain from: {url}");
+    let resp = reqwest::get(url)
+        .await?
+        .error_for_status()
+        .context("Cannot download Clippy toolchain from CI")?;
+
+    let bytes = resp.bytes().await?;
+    let reader = XzDecoder::new(BufReader::new(bytes.as_ref()));
+    let mut reader = tar::Archive::new(reader);
+    reader.set_overwrite(true);
+    reader.unpack(&cache_directory)?;
+
+    // Now, the clippy files should be found at clippy-<target>
+    // First, get the rustc-commit SHA
+    let clippy_dir = cache_directory.join(format!("clippy-{}", config.target_triple));
+    let rustc_commit = tokio::fs::read_to_string(clippy_dir.join("rustc-commit.txt"))
+        .await
+        .context("Cannot find rustc-commit.txt in Clippy toolchain archive")?
+        .trim()
+        .to_string();
+    debug!("Found rustc commit {rustc_commit}");
+
+    // We don't want to download the "stock" Clippy from CI
+    let profiles = config
+        .profiles
+        .iter()
+        .filter(|&&p| p != Profile::Clippy)
+        .copied()
+        .collect::<Vec<_>>();
+
+    println!("Downloading rustc toolchain `{rustc_commit}`");
+    // Now, download the corresponding rustc commit into the same cache directory
+    let mut toolchain = download_rustc_toolchain_via_ci(
+        &rustc_commit,
+        &cache_directory,
+        config.target_triple,
+        &profiles,
+        config.codegen_backends,
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("{e:?}"))
+    .context("Cannot download rustc toolchain belonging to Clippy toolchain `{sha}`")?;
+
+    // Then copy the Clippy binaries into that toolchain
+    // We do this so that the next call to this function with the same SHA will automatically
+    // resolve the Clippy component from the bindir.
+    tokio::fs::copy(clippy_dir.join("cargo-clippy"), bindir.join("cargo-clippy"))
+        .await
+        .context("Cannot copy cargo-clippy to rustc toolchain dir")?;
+    tokio::fs::copy(
+        clippy_dir.join("clippy-driver"),
+        bindir.join("clippy-driver"),
+    )
+    .await
+    .context("Cannot copy clippy-driver to rustc toolchain dir")?;
+
+    // And set the Clippy component to the downloaded clippy binary
+    toolchain.components.clippy = Some(bindir.join("clippy-driver"));
+
+    // Now the toolchain should be prepared!
+    Ok(toolchain)
+}
+
+#[derive(Debug)]
 pub enum ToolchainDownloadError {
     RustcShaNotFound,
     IO(anyhow::Error),
@@ -297,7 +400,8 @@ struct ToolchainDownload {
     triple: String,
 }
 
-const BASE_URL: &str = "https://ci-artifacts.rust-lang.org/rustc-builds";
+const RUST_LANG_CI_ARTIFACTS_BASE_URL: &str = "https://ci-artifacts.rust-lang.org/rustc-builds";
+const CLIPPY_CI_ARTIFACTS_BASE_URL: &str = "https://ci-artifacts.rust-lang.org/clippy-builds";
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Component {
@@ -331,7 +435,7 @@ impl Component {
         };
         format!(
             "{base}/{sha}/{module}-{channel}{suffix}.tar.xz",
-            base = BASE_URL,
+            base = RUST_LANG_CI_ARTIFACTS_BASE_URL,
             module = self,
             sha = download.rust_sha,
             channel = channel,
@@ -632,6 +736,10 @@ impl<'a> ToolchainConfig<'a> {
     pub fn id_suffix(mut self, id_suffix: &'a str) -> Self {
         self.id_suffix = Some(id_suffix);
         self
+    }
+
+    pub fn get_profiles(&self) -> &[Profile] {
+        self.profiles
     }
 }
 

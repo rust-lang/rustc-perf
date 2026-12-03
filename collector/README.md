@@ -88,14 +88,16 @@ The following arguments are mandatory.
   `$RUST/build/x86_64-unknown-linux-gnu/stage1/bin/rustc`, where `$RUST` is a
   path (relative or absolute) to a `rust` repository. You can use either a
   stage 1 or a stage 2 compiler, but if you're comparing two versions you
-  should choose consistently. **Alternatively**, it can be a `+`-prefixed
-  toolchain specifier such as `+nightly` or
-  `+f7bb8e3677ba4277914e85a3060e5d69151aed44` in which case `rustup` will be
-  used to obtain the toolchain, downloading it if necessary. The commit SHA
-  of the toolchain does not need to be in the `rustc` `master` branch, it can be e.g.
-  the result of a `try` CI run.
-
-    > If you want to specify a toolchain with a commit SHA, you will need to have [`rustup-toolchain-install-master`](https://github.com/kennytm/rustup-toolchain-install-master) installed.
+  should choose consistently. Alternatively, you can also specify other ways to get
+  a rustc toolchain:
+  - `+<sha>`: A `rust-lang/rust` commit SHA (e.g. `+f7bb8e3677ba4277914e85a3060e5d69151aed44`).
+    The commit SHA of the toolchain does not need to be in the `rustc` default branch, it can be
+    also the result of a `try` CI run. The toolchain will be downloadeded using [`rustup-toolchain-install-master`](https://github.com/kennytm/rustup-toolchain-install-master),
+    so you must have it installed for this to work.
+  - `+clippy:<sha>`: A `rust-lang/rust-clippy` commit SHA, which will be downloaded from Clippy's
+    CI. It has to correspond to a try build commit.
+  - `+<toolchain>`: A rustup toolchain name (e.g. `nightly`). The toolchain will be downloaded by
+    rustup.
 
 The identifier under which the results will be put into the database varies.
 - If the `--id` option is specified, that identifer will be used.

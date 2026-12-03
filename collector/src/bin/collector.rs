@@ -57,8 +57,8 @@ use collector::runtime::{
 };
 use collector::runtime::{RuntimeCompilationOpts, profile_runtime};
 use collector::toolchain::{
-    Toolchain, ToolchainConfig, ToolchainDownloadError, resolve_local_toolchain,
-    resolve_published_toolchain, resolve_rustc_commit_toolchain_via_ci,
+    Toolchain, ToolchainConfig, ToolchainDownloadError, resolve_clippy_commit_toolchain_via_ci,
+    resolve_local_toolchain, resolve_published_toolchain, resolve_rustc_commit_toolchain_via_ci,
     resolve_rustc_commit_toolchain_via_rustup,
 };
 use collector::utils::cachegrind::cachegrind_diff;
@@ -393,9 +393,16 @@ fn verify_cli() {
 
 #[derive(Debug, clap::Args)]
 struct LocalOptions {
-    /// The path to the local rustc to measure
-    // Not a `PathBuf` because it can be a file path *or* a `+`-prefixed
-    // toolchain name, and `PathBuf` doesn't work well for the latter.
+    /// The path to the rustc to measure
+    ///
+    /// It can either be:
+    /// - `<path>`: A path to a local rustc binary.
+    /// - `+<sha>`: A `rust-lang/rust` commit SHA.
+    /// - `+clippy:<sha>`: A `rust-lang/rust-clippy` commit SHA.
+    /// - `+<toolchain>`: A rustup toolchain name.
+    // Note that this is not a `PathBuf` because it can be a file path *or* a `+`-prefixed
+    // special toolchain ID, and `PathBuf` doesn't work well for the latter.
+    #[arg(verbatim_doc_comment)]
     rustc: String,
 
     /// Identifier to associate benchmark results with
@@ -1436,12 +1443,31 @@ fn get_host_tuple_from_rustc(rustc: &str) -> anyhow::Result<String> {
 }
 
 /// Resolves a toolchain request based on the passed `rustc` identifier.
+/// It supports also:
+/// - `+<sha>` to download a toolchain from the corresponding `rust-lang/rust` commit
+/// - `+clippy:<sha>` to download a toolchain from the corresponding `rust-lang/rust-clippy` commit
+/// - `+<toolchain>` to download a toolchain with the given name using rustup
 async fn resolve_toolchain<'a>(
     rustc: &'a str,
     config: ToolchainConfig<'a>,
 ) -> anyhow::Result<Toolchain> {
     if let Some(toolchain_id) = rustc.strip_prefix("+") {
-        resolve_rustc_commit_toolchain_via_rustup(toolchain_id, config).await
+        if let Some(sha) = toolchain_id.strip_prefix("clippy:") {
+            if !config.get_profiles().contains(&Profile::Clippy) {
+                eprintln!(
+                    "Warning: using a toolchain from Clippy's CI, but the Clippy profile is not enabled"
+                );
+            }
+
+            resolve_clippy_commit_toolchain_via_ci(
+                sha,
+                Path::new(TOOLCHAIN_CACHE_DIRECTORY),
+                config,
+            )
+            .await
+        } else {
+            resolve_rustc_commit_toolchain_via_rustup(toolchain_id, config).await
+        }
     } else {
         resolve_local_toolchain(Path::new(rustc), config)
     }
