@@ -13,11 +13,11 @@
   border-radius: 50%;
   font-size: 12px;
   margin: 0 4px;
-  border: 1px solid #7d6969;
+  border: 1px solid var(--color-border-tooltip-trigger);
   width: 16px;
   text-align: center;
   font-weight: bold;
-  background: #d6d3d3;
+  background: var(--color-surface-tooltip-trigger);
   cursor: pointer;
   display: inline-block;
 }
@@ -25,11 +25,11 @@
 .tooltip .tooltiptext {
   width: 180px;
   visibility: hidden;
-  color: white;
-  background-color: #524d4d;
+  color: var(--color-text-inverse);
+  background-color: var(--color-surface-tooltip);
   text-align: center;
   padding: 5px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 
   position: absolute;
   bottom: 125%;

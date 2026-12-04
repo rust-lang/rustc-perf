@@ -1,0 +1,258 @@
+/* Tokens */
+
+:root {
+  --font-mono: monospace;
+  --font-sans: Helvetica, Arial, sans-serif;
+
+  --color-bg: #fff;
+  --color-surface-subtle: #f9f9f9;
+  --color-surface-hover: #f7f7f7;
+  --color-surface-muted: #eee;
+  --color-surface-code: #eeeeee;
+  --color-surface-toggle-hover: #d6d3d35c;
+  --color-surface-tooltip-trigger: #d6d3d3;
+  --color-surface-tooltip: #524d4d;
+  --color-surface-button-primary: #add8e6;
+
+  --color-text: #000;
+  --color-text-inverse: #fff;
+  --color-text-muted: #666;
+
+  --color-link: #428bca;
+  --color-link-hover: #2a6496;
+
+  --color-border: #000;
+  --color-border-muted: #ccc;
+  --color-border-tooltip-trigger: #7d6969;
+  --color-border-filter: #333;
+  --color-border-active: #1b45e4;
+
+  --color-positive: red;
+  --color-slightly-positive: #ea7272;
+  --color-negative: green;
+  --color-slightly-negative: #74b374;
+
+  --color-compare-arrow: #8dcc8d;
+  --color-compare-warning: #cc3300;
+
+  --color-status-benchmarking: #117411;
+  --color-status-waiting: #1b45e4;
+  --color-status-inactive: #ccc;
+  --color-status-offline: red;
+
+  --shadow-card: 0 1px 2px #0006;
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+}
+
+/* Base */
+
+body {
+  font-family: var(--font-mono);
+  margin: 2em auto;
+}
+
+p {
+  margin-top: 1.2em;
+  margin-bottom: 1.2em;
+}
+
+span.settings {
+  display: inline-block;
+  vertical-align: top;
+  padding: 10px;
+}
+
+#dates {
+  text-align: right;
+}
+
+#dates h3 {
+  text-align: left;
+}
+
+span.compare {
+  display: inline-block;
+  vertical-align: top;
+  padding: 10px;
+}
+
+div.submit {
+  padding: 20px;
+  padding-top: 10px;
+  padding-right: 0;
+  text-align: right;
+}
+
+table {
+  font-size: small;
+}
+
+li {
+  max-width: 580px;
+}
+
+a {
+  color: var(--color-link);
+  text-decoration: none;
+}
+
+a:hover,
+a:focus {
+  color: var(--color-link-hover);
+  text-decoration: underline;
+}
+
+a:focus {
+  outline: thin dotted;
+  outline-offset: -2px;
+}
+
+li {
+  margin-bottom: 0.5em;
+}
+
+ul {
+  padding-left: 30px;
+}
+
+h2 {
+  font-weight: 500;
+  font-size: 18.5px; /* gridfit */
+}
+
+h3 {
+  font-weight: 500;
+}
+
+img {
+  border: 0;
+}
+
+.container {
+  padding-right: 1em;
+  padding-left: 1em;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+@media (min-width: 600px) {
+  .container {
+    padding-right: 4em;
+    padding-left: 4em;
+  }
+}
+
+#as-of {
+  text-align: center;
+}
+
+/* uPlot tooltip */
+
+.u-tooltip {
+  font-size: 10pt;
+  position: absolute;
+  background: var(--color-bg);
+  display: none;
+  border: 2px solid var(--color-border);
+  padding: 4px;
+  pointer-events: none;
+  z-index: 100;
+  white-space: pre;
+  font-family: var(--font-mono);
+}
+
+/* Deltas */
+
+.positive {
+  color: var(--color-positive);
+}
+
+.slightly-positive {
+  color: var(--color-slightly-positive);
+}
+
+.negative {
+  color: var(--color-negative);
+}
+
+.slightly-negative {
+  color: var(--color-slightly-negative);
+}
+
+/* Pages */
+
+.page-compact-y {
+  padding-top: 1em;
+  padding-bottom: 1em;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.help-content {
+  font-family: var(--font-sans);
+  line-height: 140%;
+  font-size: 16px;
+  max-width: 50em;
+
+  code {
+    background: var(--color-surface-muted);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+  }
+}
+
+.page-compare {
+  max-width: 1100px;
+  margin-top: 2%;
+  margin-bottom: 2%;
+
+  #app {
+    margin: 0 2%;
+  }
+
+  ul li {
+    margin: 0;
+
+    input {
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+  }
+
+  input {
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    height: 100%;
+
+    &[type="checkbox"] {
+      height: auto;
+    }
+  }
+
+  .section {
+    display: flex;
+    margin: 10px 0;
+  }
+
+  .section-heading {
+    font-size: 16px;
+  }
+
+  .collapsible-section {
+    border: 1px var(--color-border);
+    border-style: dotted;
+    margin: 12px 0;
+    border-radius: var(--radius-xl);
+  }
+
+  .category-title {
+    font-weight: bold;
+    font-size: 1.2em;
+    margin: 10px;
+    text-align: center;
+  }
+}

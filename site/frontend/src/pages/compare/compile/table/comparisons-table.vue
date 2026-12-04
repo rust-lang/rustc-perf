@@ -167,33 +167,12 @@ const unit = computed(() => {
 </template>
 
 <style scoped lang="scss">
+@use "../../comparisons-table.scss" as *;
+
 .benches {
   width: 100%;
   table-layout: auto;
-  font-size: medium;
-  border-collapse: collapse;
 
-  td,
-  th {
-    padding: 0.3em;
-  }
-}
-
-.benches tbody::before {
-  content: "";
-  display: block;
-  height: 10px;
-}
-
-.benches tbody:first-child th {
-  text-align: center;
-}
-
-.benches tbody:not(:first-child) th {
-  border-right: dotted 1px;
-}
-
-.benches {
   td,
   th {
     text-align: center;
@@ -202,28 +181,13 @@ const unit = computed(() => {
       max-width: 100px;
     }
   }
-}
 
-.benches td {
-  & > .numeric-aligned {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    text-align: right;
-
+  td > .numeric-aligned {
     & > div,
     & > span {
       width: 70px;
     }
   }
-
-  &.numeric {
-    text-align: right;
-  }
-}
-
-.bench-table {
-  margin-top: 10px;
 }
 
 .silent-link {

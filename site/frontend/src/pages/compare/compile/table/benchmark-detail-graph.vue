@@ -279,5 +279,5 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
-@import "../../benchmark-detail.scss";
+@use "../../benchmark-detail.scss" as *;
 </style>

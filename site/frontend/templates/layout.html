@@ -5,14 +5,14 @@
   <title>rustc performance data</title>
   <link rel="alternate icon" type="image/png" href="/favicon-32x32.png">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="stylesheet" type="text/css" href="styles/shared.css">
+  <link rel="stylesheet" type="text/css" href="css/shared.css">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <!-- @formatter:off -->
   <script type="application/json" id="page-data">{{ data | safe }}</script>
   <!-- @formatter:on -->
   {% block head %}{% endblock %}
 </head>
-<body class="container">
+<body class="container {% block body_class %}{% endblock %}">
 <div>&gt; <a href="index.html">graphs</a>, <a href="compare.html">compare</a>,
   <a href="dashboard.html">dashboard</a>, <a href="toolchain.html">toolchain</a>,
   <a href="status.html">status</a>, <a href="help.html">help</a>.

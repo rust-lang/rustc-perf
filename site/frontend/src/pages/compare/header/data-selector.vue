@@ -98,7 +98,7 @@ const opened = ref(false);
 .settings input[type="submit"] {
   width: 100%;
   font-weight: bold;
-  background: #add8e6;
+  background: var(--color-surface-button-primary);
 }
 .commits {
   border: none;
@@ -120,7 +120,7 @@ const opened = ref(false);
   height: 40px;
 }
 .stats {
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   width: 200px;
   font-size: 14px;
   margin-left: 52px;

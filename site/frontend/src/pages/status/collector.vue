@@ -281,7 +281,7 @@ function averageCollectorDuration(collector: CollectorConfig): string {
 
 <style lang="scss" scoped>
 $sm-padding: 8px;
-$sm-radius: 8px;
+$sm-radius: var(--radius-lg);
 
 .collector-card {
   border-radius: $sm-radius;
@@ -289,7 +289,7 @@ $sm-radius: 8px;
   justify-content: space-between;
   padding: 16px;
   display: flex;
-  box-shadow: 0 1px 2px #0006;
+  box-shadow: var(--shadow-card);
   margin: 0 8px 8px 0;
 }
 .collector-name {
@@ -311,11 +311,11 @@ $sm-radius: 8px;
 }
 
 .collector-left-divider {
-  border-left: 2px solid black;
+  border-left: 2px solid var(--color-border);
 }
 
 .collector-right-divider {
-  border-right: 2px solid black;
+  border-right: 2px solid var(--color-border);
 }
 
 .collector-sm-padding-left-right {
@@ -337,7 +337,7 @@ $sm-radius: 8px;
   flex-direction: column;
 
   button {
-    border: 1px solid #333;
+    border: 1px solid var(--color-border-filter);
     border-radius: $sm-radius;
     margin-right: $sm-padding;
     padding: 5px 10px;
@@ -345,10 +345,10 @@ $sm-radius: 8px;
     &.active {
       font-weight: bold;
       border-width: 2px;
-      border-color: #1b45e4;
+      border-color: var(--color-border-active);
     }
     &:hover {
-      box-shadow: inset 0 0 2px #1b45e4;
+      box-shadow: inset 0 0 2px var(--color-border-active);
     }
   }
 }
@@ -360,30 +360,30 @@ $sm-radius: 8px;
 }
 
 .status.benchmarking {
-  background: #117411;
-  color: white;
+  background: var(--color-status-benchmarking);
+  color: var(--color-text-inverse);
   font-weight: bold;
 }
 .status.waiting {
-  background: #1b45e4;
-  color: white;
+  background: var(--color-status-waiting);
+  color: var(--color-text-inverse);
   font-weight: bold;
 }
 .status.inactive {
-  background: #ccc;
-  color: white;
+  background: var(--color-status-inactive);
+  color: var(--color-text-inverse);
   font-weight: bold;
 }
 .status.offline {
-  background: red;
-  color: white;
+  background: var(--color-status-offline);
+  color: var(--color-text-inverse);
   font-weight: bold;
 }
 
 .table-collector-wrapper {
   padding: $sm-padding;
   margin: $sm-padding 0;
-  background-color: #eee;
+  background-color: var(--color-surface-muted);
   border-radius: $sm-radius;
 
   table {
@@ -402,7 +402,7 @@ $sm-radius: 8px;
   }
 
   .table-header-row {
-    border-bottom: 1px solid black;
+    border-bottom: 1px solid var(--color-border);
   }
 
   th {

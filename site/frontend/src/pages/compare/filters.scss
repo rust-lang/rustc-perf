@@ -1,0 +1,33 @@
+#filter {
+  margin-left: 52px;
+}
+
+.states-list {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+
+  > li {
+    margin-right: 15px;
+  }
+}
+
+.section-list-wrapper {
+  flex-direction: column;
+}
+
+@media (min-width: 760px) {
+  .states-list {
+    justify-content: start;
+    flex-direction: row;
+    align-items: center;
+    width: 80%;
+  }
+
+  .section-list-wrapper {
+    flex-direction: row;
+  }
+}

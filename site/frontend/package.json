@@ -57,6 +57,14 @@
     "uplot": {
       "source": "node_modules/uplot/dist/uPlot.min.css",
       "distDir": "dist/styles"
+    },
+    "shared-styles": {
+      "source": "src/styles/shared.css",
+      "distDir": "dist/css"
+    },
+    "uplot-overrides": {
+      "source": "src/styles/uplot-overrides.css",
+      "distDir": "dist/css"
     }
   },
   "browserslist": "> 0.5%, last 3 years, not dead",
