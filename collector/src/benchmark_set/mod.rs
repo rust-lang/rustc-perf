@@ -95,6 +95,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
             compile(LIBC_0_2_172),
             compile(MANY_ASSOC_ITEMS),
             compile(ENUM_STRESS),
+            compile(MIR_PATCH_STRESS),
             compile(NALGEBRA_0_33_0),
             compile(NALGEBRA_0_33_0_NEW_SOLVER),
             compile(NEXT_SOLVER_STRESS),
@@ -151,6 +152,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
                 compile(DEREF_SIDEBAR_STRESS),
                 compile(DIESEL_2_2_10),
                 compile(EXTERNS),
+                compile(MIR_PATCH_STRESS),
             ];
             let set_1 = vec![
                 compile(AWAIT_CALL_TREE),

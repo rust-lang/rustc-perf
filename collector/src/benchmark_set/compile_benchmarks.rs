@@ -46,6 +46,7 @@ pub(super) const LARGE_WORKSPACE: &str = "large-workspace";
 pub(super) const LIBC_0_2_172: &str = "libc-0.2.172";
 pub(super) const MANY_ASSOC_ITEMS: &str = "many-assoc-items";
 pub(super) const ENUM_STRESS: &str = "enum-stress";
+pub(super) const MIR_PATCH_STRESS: &str = "mir-patch-stress";
 pub(super) const NALGEBRA_0_33_0: &str = "nalgebra-0.33.0";
 pub(super) const NALGEBRA_0_33_0_NEW_SOLVER: &str = "nalgebra-0.33.0-new-solver";
 pub(super) const NEXT_SOLVER_STRESS: &str = "next-solver-stress";
