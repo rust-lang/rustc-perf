@@ -1,7 +1,6 @@
 {
-    "cargo_rustc_opts": "-Znext-solver=coherence",
-    "cargo_opts": "--bin token-stream-stress-bin",
-    "touch_file": "src/main.rs",
-    "category": "secondary",
-    "artifact": "binary"
+  "cargo_opts": "--bin token-stream-stress-bin",
+  "touch_file": "src/main.rs",
+  "category": "secondary",
+  "artifact": "binary"
 }
