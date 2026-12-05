@@ -522,7 +522,7 @@ pub async fn enqueue_benchmark_request(
     }
 
     tx.conn()
-        .update_benchmark_request_status(
+        .set_benchmark_request_in_progress(
             request_tag,
             BenchmarkRequestStatus::InProgress {
                 artifacts_ready_at: Utc::now(),
@@ -911,7 +911,7 @@ mod tests {
             db.attach_shas_to_try_benchmark_request(16, "try1", "rrr", Utc::now())
                 .await
                 .unwrap();
-            db.update_benchmark_request_status(
+            db.set_benchmark_request_in_progress(
                 "try1",
                 BenchmarkRequestStatus::InProgress {
                     artifacts_ready_at: Utc::now(),

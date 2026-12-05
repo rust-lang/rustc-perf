@@ -187,7 +187,7 @@ pub trait Connection: Send + Sync {
 
     /// Update the status of a `benchmark_request` with the given `tag`.
     /// If no such request exists in the DB, returns an error.
-    async fn update_benchmark_request_status(
+    async fn set_benchmark_request_in_progress(
         &self,
         tag: &str,
         status: BenchmarkRequestStatus,
@@ -650,7 +650,7 @@ mod tests {
                 .await;
             ctx.complete_request("parent-sha-2").await;
 
-            db.update_benchmark_request_status(
+            db.set_benchmark_request_in_progress(
                 "sha-2",
                 BenchmarkRequestStatus::InProgress {
                     artifacts_ready_at: Utc::now(),

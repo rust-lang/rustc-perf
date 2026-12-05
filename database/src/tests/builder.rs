@@ -63,7 +63,7 @@ impl RequestBuilder {
     }
 
     pub async fn set_in_progress(self, db: &dyn Connection) -> Self {
-        db.update_benchmark_request_status(
+        db.set_benchmark_request_in_progress(
             self.tag(),
             BenchmarkRequestStatus::InProgress {
                 artifacts_ready_at: Utc::now(),

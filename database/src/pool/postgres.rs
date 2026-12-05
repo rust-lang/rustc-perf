@@ -1586,7 +1586,7 @@ where
         Ok(BenchmarkRequestIndex { all })
     }
 
-    async fn update_benchmark_request_status(
+    async fn set_benchmark_request_in_progress(
         &self,
         tag: &str,
         status: BenchmarkRequestStatus,
