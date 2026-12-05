@@ -104,17 +104,6 @@ compiler in interesting ways.
   `match` code that caused bad performance in the past.
 - **mir-path-stress**: Stress test for MirPatch on large functions that trigger a lot of SROA transforms.
   Originally reported in [#121354](https://github.com/rust-lang/rust/issues/121354)
-- **next-solver-stress**: Contains reduced cases for several next-solver
-  performance regressions: redundant fulfillment scans
-  ([rust-lang/rust#159933](https://github.com/rust-lang/rust/issues/159933)),
-  nested RPIT parser combinators
-  ([trait-system-refactor-initiative#254](https://github.com/rust-lang/trait-system-refactor-initiative/issues/254)),
-  an opaque-type candidate blowup
-  ([trait-system-refactor-initiative#267](https://github.com/rust-lang/trait-system-refactor-initiative/issues/267)),
-  a nested param-env projection blowup addressed by
-  ([rust-lang/rust#158643](https://github.com/rust-lang/rust/pull/158643)),
-  and deeply nested associated-type alias cycles
-  ([rust-lang/rust#158176](https://github.com/rust-lang/rust/issues/158176)).
 - **projection-caching**: A small program that causes extremely, deeply nested
   types which stress the trait system's projection cache. Removing that cache
   resulted in hours long compilations for some programs using futures,
@@ -126,6 +115,17 @@ compiler in interesting ways.
 - **token-stream-stress**: A proc-macro crate. Constructs a long token stream
   much like the `quote` crate does, which caused [quadratic
   behavior](https://github.com/rust-lang/rust/issues/65080) in the past.
+- **trait-solver-stress**: Contains reduced cases for several next-solver
+  performance regressions: redundant fulfillment scans
+  ([rust-lang/rust#159933](https://github.com/rust-lang/rust/issues/159933)),
+  nested RPIT parser combinators
+  ([trait-system-refactor-initiative#254](https://github.com/rust-lang/trait-system-refactor-initiative/issues/254)),
+  an opaque-type candidate blowup
+  ([trait-system-refactor-initiative#267](https://github.com/rust-lang/trait-system-refactor-initiative/issues/267)),
+  a nested param-env projection blowup addressed by
+  ([rust-lang/rust#158643](https://github.com/rust-lang/rust/pull/158643)),
+  and deeply nested associated-type alias cycles
+  ([rust-lang/rust#158176](https://github.com/rust-lang/rust/issues/158176)).
 - **tt-muncher**: Calls a quadratic TT muncher macro (based on `quote::quote!`)
   with a long input, which stresses macro expansion.
 - **tuple-stress**: Contains a single array of 65,535 nested `(i32, (f64, f64,
