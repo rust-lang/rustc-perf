@@ -163,7 +163,7 @@ fn sort_benchmark_requests(pending: PendingBenchmarkRequests) -> Vec<BenchmarkRe
                 Reverse(bmr.priority()),
                 // Older requests take priority, measured by when artifacts become available
                 match bmr.status() {
-                    BenchmarkRequestStatus::ArtifactsReady { artifact_at } => artifact_at,
+                    BenchmarkRequestStatus::ArtifactsReady { artifacts_ready_at } => artifacts_ready_at,
                     _ => unreachable!("This method is only called with requests that are in the `ArtifactsReady` state")
                 },
                 bmr.created_at(),
@@ -525,7 +525,7 @@ pub async fn enqueue_benchmark_request(
         .update_benchmark_request_status(
             request_tag,
             BenchmarkRequestStatus::InProgress {
-                artifact_at: Utc::now(),
+                artifacts_ready_at: Utc::now(),
             },
         )
         .await
@@ -914,7 +914,7 @@ mod tests {
             db.update_benchmark_request_status(
                 "try1",
                 BenchmarkRequestStatus::InProgress {
-                    artifact_at: Utc::now(),
+                    artifacts_ready_at: Utc::now(),
                 },
             )
             .await

@@ -192,7 +192,7 @@ fn request_to_ui(
         BenchmarkRequestStatus::ArtifactsReady { .. } => (estimated_end, None),
         BenchmarkRequestStatus::InProgress { .. } => (estimated_end, None),
         BenchmarkRequestStatus::Completed {
-            artifact_at: _,
+            artifacts_ready_at: _,
             completed_at,
             duration,
         } => (Some(completed_at), Some(duration.as_secs())),

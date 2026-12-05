@@ -66,7 +66,7 @@ impl RequestBuilder {
         db.update_benchmark_request_status(
             self.tag(),
             BenchmarkRequestStatus::InProgress {
-                artifact_at: Utc::now(),
+                artifacts_ready_at: Utc::now(),
             },
         )
         .await

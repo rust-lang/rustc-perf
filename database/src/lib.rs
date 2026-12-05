@@ -920,13 +920,13 @@ pub struct ArtifactCollection {
 pub enum BenchmarkRequestStatus {
     WaitingForArtifacts,
     ArtifactsReady {
-        artifact_at: DateTime<Utc>,
+        artifacts_ready_at: DateTime<Utc>,
     },
     InProgress {
-        artifact_at: DateTime<Utc>,
+        artifacts_ready_at: DateTime<Utc>,
     },
     Completed {
-        artifact_at: DateTime<Utc>,
+        artifacts_ready_at: DateTime<Utc>,
         completed_at: DateTime<Utc>,
         duration: Duration,
     },
@@ -956,17 +956,17 @@ impl BenchmarkRequestStatus {
         match text {
             BENCHMARK_REQUEST_STATUS_WAITING_FOR_ARTIFACTS_STR => Ok(Self::WaitingForArtifacts),
             BENCHMARK_REQUEST_STATUS_ARTIFACTS_READY_STR => Ok(Self::ArtifactsReady {
-                artifact_at: artifact_date.ok_or_else(|| {
+                artifacts_ready_at: artifact_date.ok_or_else(|| {
                     anyhow!("No artifact date for a ready BenchmarkRequestStatus")
                 })?,
             }),
             BENCHMARK_REQUEST_STATUS_IN_PROGRESS_STR => Ok(Self::InProgress {
-                artifact_at: artifact_date.ok_or_else(|| {
+                artifacts_ready_at: artifact_date.ok_or_else(|| {
                     anyhow!("No artifact date for an in progress BenchmarkRequestStatus")
                 })?,
             }),
             BENCHMARK_REQUEST_STATUS_COMPLETED_STR => Ok(Self::Completed {
-                artifact_at: artifact_date.ok_or_else(|| {
+                artifacts_ready_at: artifact_date.ok_or_else(|| {
                     anyhow!("No artifact date for a completed BenchmarkRequestStatus")
                 })?,
                 completed_at: completion_date.ok_or_else(|| {
@@ -1043,7 +1043,9 @@ impl BenchmarkRequest {
             },
             commit_date: Some(commit_date),
             created_at: now,
-            status: BenchmarkRequestStatus::ArtifactsReady { artifact_at: now },
+            status: BenchmarkRequestStatus::ArtifactsReady {
+                artifacts_ready_at: now,
+            },
             backends: String::new(),
             profiles: String::new(),
             targets: String::new(),
@@ -1089,7 +1091,9 @@ impl BenchmarkRequest {
             },
             commit_date: Some(commit_date),
             created_at: now,
-            status: BenchmarkRequestStatus::ArtifactsReady { artifact_at: now },
+            status: BenchmarkRequestStatus::ArtifactsReady {
+                artifacts_ready_at: now,
+            },
             backends: String::new(),
             profiles: String::new(),
             targets: String::new(),

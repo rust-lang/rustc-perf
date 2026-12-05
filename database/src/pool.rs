@@ -653,7 +653,7 @@ mod tests {
             db.update_benchmark_request_status(
                 "sha-2",
                 BenchmarkRequestStatus::InProgress {
-                    artifact_at: Utc::now(),
+                    artifacts_ready_at: Utc::now(),
                 },
             )
             .await
@@ -739,11 +739,16 @@ mod tests {
             );
 
             db.insert_benchmark_request(&req).await.unwrap();
-            let artifact_at = Utc::now();
+            let artifacts_ready_at = Utc::now();
             assert!(
-                db.attach_shas_to_try_benchmark_request(42, "sha1", "sha-parent-1", artifact_at)
-                    .await
-                    .unwrap()
+                db.attach_shas_to_try_benchmark_request(
+                    42,
+                    "sha1",
+                    "sha-parent-1",
+                    artifacts_ready_at
+                )
+                .await
+                .unwrap()
             );
 
             let loaded = db

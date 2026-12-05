@@ -459,9 +459,11 @@ static MIGRATIONS: &[&str] = &[
     "#,
     // Add priority to benchmark_request
     r#"ALTER TABLE benchmark_request ADD COLUMN priority INT NOT NULL DEFAULT 0"#,
-    // Add artifact_at to benchmark_request, for existing rows use the value of column `created_at`
-    r#"ALTER TABLE benchmark_request ADD COLUMN artifact_at TIMESTAMPTZ"#,
-    r#"UPDATE benchmark_request SET artifact_at = created_at WHERE status != 'waiting_for_artifacts'"#,
+    // Add artifacts_ready_at to benchmark_request, for existing rows use the value of column `created_at`
+    r#"
+    ALTER TABLE benchmark_request ADD COLUMN artifacts_ready_at TIMESTAMPTZ;
+    UPDATE benchmark_request SET artifacts_ready_at = created_at WHERE status != 'waiting_for_artifacts';
+    "#,
 ];
 
 #[async_trait::async_trait]
@@ -812,7 +814,7 @@ impl PostgresConnection {
 }
 
 // `tag` should be kept as the first column
-const BENCHMARK_REQUEST_COLUMNS: &str = "tag, parent_sha, pr, commit_type, status, created_at, artifact_at, completed_at, backends, profiles, commit_date, duration_ms, targets, benchmarks, priority";
+const BENCHMARK_REQUEST_COLUMNS: &str = "tag, parent_sha, pr, commit_type, status, created_at, artifacts_ready_at, completed_at, backends, profiles, commit_date, duration_ms, targets, benchmarks, priority";
 
 /// Parse a benchmark job out of a row.
 /// Expects to be used with `SELECT * FROM job_queue`.
@@ -1483,10 +1485,10 @@ where
             priority,
         } = benchmark_request;
 
-        let artifact_at = match status {
+        let artifacts_ready_at = match status {
             BenchmarkRequestStatus::WaitingForArtifacts => None,
-            BenchmarkRequestStatus::ArtifactsReady { artifact_at }
-            | BenchmarkRequestStatus::InProgress { artifact_at } => Some(artifact_at),
+            BenchmarkRequestStatus::ArtifactsReady { artifacts_ready_at }
+            | BenchmarkRequestStatus::InProgress { artifacts_ready_at } => Some(artifacts_ready_at),
             BenchmarkRequestStatus::Completed { .. } => {
                 panic!("Don't use `insert_benchmark_request` for completed benchmark requests")
             }
@@ -1503,7 +1505,7 @@ where
                     commit_type,
                     status,
                     created_at,
-                    artifact_at,
+                    artifacts_ready_at,
                     backends,
                     profiles,
                     targets,
@@ -1521,7 +1523,7 @@ where
                     commit_type,
                     &status.as_str(),
                     created_at,
-                    &artifact_at,
+                    &artifacts_ready_at,
                     backends,
                     profiles,
                     targets,
@@ -1591,10 +1593,10 @@ where
     ) -> anyhow::Result<()> {
         // We cannot use this function to mark requests as complete, as
         // we need to know if all jobs are complete first.
-        let artifact_at = match status {
+        let artifacts_ready_at = match status {
             BenchmarkRequestStatus::WaitingForArtifacts => None,
-            BenchmarkRequestStatus::ArtifactsReady { artifact_at }
-            | BenchmarkRequestStatus::InProgress { artifact_at } => Some(artifact_at),
+            BenchmarkRequestStatus::ArtifactsReady { artifacts_ready_at }
+            | BenchmarkRequestStatus::InProgress { artifacts_ready_at } => Some(artifacts_ready_at),
             BenchmarkRequestStatus::Completed { .. } => panic!(
                 "Please use `mark_benchmark_request_as_completed(...)` to complete benchmark_requests"
             ),
@@ -1606,9 +1608,9 @@ where
             .execute(
                 r#"
                 UPDATE benchmark_request
-                SET status = $1, artifact_at = $2
+                SET status = $1, artifacts_ready_at = $2
                 WHERE tag = $3;"#,
-                &[&status_str, &artifact_at, &tag],
+                &[&status_str, &artifacts_ready_at, &tag],
             )
             .await
             .context("failed to update benchmark request status")?;
@@ -1636,7 +1638,7 @@ where
                     tag = $1,
                     parent_sha = $2,
                     status = $3,
-                    artifact_at = $4,
+                    artifacts_ready_at = $4,
                     commit_date = $7
                 WHERE
                     pr = $5
@@ -2280,7 +2282,7 @@ fn row_to_benchmark_request(row: &Row, row_offset: Option<usize>) -> BenchmarkRe
     let commit_type = row.get::<_, &str>(3 + row_offset);
     let status = row.get::<_, &str>(4 + row_offset);
     let created_at = row.get::<_, DateTime<Utc>>(5 + row_offset);
-    let artifact_at = row.get::<_, Option<DateTime<Utc>>>(6 + row_offset);
+    let artifacts_ready_at = row.get::<_, Option<DateTime<Utc>>>(6 + row_offset);
     let completed_at = row.get::<_, Option<DateTime<Utc>>>(7 + row_offset);
     let backends = row.get::<_, String>(8 + row_offset);
     let profiles = row.get::<_, String>(9 + row_offset);
@@ -2292,11 +2294,15 @@ fn row_to_benchmark_request(row: &Row, row_offset: Option<usize>) -> BenchmarkRe
 
     let pr = pr.map(|v| v as u32);
 
-    let status =
-        BenchmarkRequestStatus::from_str_and_dates(status, artifact_at, completed_at, duration_ms)
-            .unwrap_or_else(|e| {
-                panic!("Invalid BenchmarkRequestStatus data in the database for tag {tag:?}: {e:?}")
-            });
+    let status = BenchmarkRequestStatus::from_str_and_dates(
+        status,
+        artifacts_ready_at,
+        completed_at,
+        duration_ms,
+    )
+    .unwrap_or_else(|e| {
+        panic!("Invalid BenchmarkRequestStatus data in the database for tag {tag:?}: {e:?}")
+    });
 
     let commit_type = match commit_type {
         BENCHMARK_REQUEST_TRY_STR => BenchmarkRequestType::Try {
