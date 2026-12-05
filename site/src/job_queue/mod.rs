@@ -440,6 +440,16 @@ pub async fn enqueue_benchmark_request(
         for benchmark_set in 0..get_benchmark_sets_for_target(target.into()).len() {
             for &backend in backends.iter() {
                 for &profile in profiles.iter() {
+                    // Cranelift does not support LTO (`lto = "thin"`), which some
+                    // benchmarks use, and its optimized results would not be
+                    // comparable with LLVM anyway. Only Check and Debug profiles
+                    // are thus benchmarked with Cranelift.
+                    if backend == CodegenBackend::Cranelift
+                        && !matches!(profile, Profile::Check | Profile::Debug)
+                    {
+                        continue;
+                    }
+
                     enqueue_job(
                         &mut tx,
                         request_tag,
