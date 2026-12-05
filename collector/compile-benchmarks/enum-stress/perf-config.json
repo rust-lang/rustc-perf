@@ -1,6 +1,5 @@
 {
-    "cargo_rustc_opts": "-Znext-solver=coherence",
-    "touch_file": "src/lib.rs",
-    "category": "secondary",
-    "artifact": "library"
+  "touch_file": "src/lib.rs",
+  "category": "secondary",
+  "artifact": "library"
 }

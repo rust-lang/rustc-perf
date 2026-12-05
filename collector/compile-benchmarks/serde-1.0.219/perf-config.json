@@ -1,5 +1,4 @@
 {
-  "cargo_rustc_opts": "-Znext-solver=coherence",
   "artifact": "library",
   "category": "primary",
   "frontend_threads": [1, 4]

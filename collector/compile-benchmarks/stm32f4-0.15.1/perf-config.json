@@ -1,5 +1,4 @@
 {
-  "cargo_rustc_opts": "-Znext-solver=coherence",
   "cargo_opts": "--features=stm32f410",
   "artifact": "library",
   "category": "primary"
