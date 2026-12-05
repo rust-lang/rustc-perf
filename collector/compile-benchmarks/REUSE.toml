@@ -23,7 +23,7 @@ SPDX-License-Identifier = "MPL-2.0"
 SPDX-FileCopyrightText = "Bodil Stokke"
 
 [[annotations]]
-path = "bitmaps-3.2.1-new-solver/**"
+path = "bitmaps-3.2.1-old-solver/**"
 SPDX-License-Identifier = "MPL-2.0"
 SPDX-FileCopyrightText = "Bodil Stokke"
 
@@ -83,7 +83,7 @@ SPDX-FileCopyrightText = "The Rust Project Developers (see https://thanks.rust-l
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "deeply-nested-multi-new-solver/**"
+path = "deeply-nested-multi-old-solver/**"
 SPDX-FileCopyrightText = "The Rust Project Developers (see https://thanks.rust-lang.org)"
 SPDX-License-Identifier = "MIT"
 
@@ -103,7 +103,7 @@ SPDX-FileCopyrightText = "diesel contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = "diesel-2.2.10-new-solver/**"
+path = "diesel-2.2.10-old-solver/**"
 SPDX-FileCopyrightText = "diesel contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
@@ -151,7 +151,7 @@ SPDX-FileCopyrightText = "The html5ever Project Developers"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = "html5ever-0.31.0-new-solver/**"
+path = "html5ever-0.31.0-old-solver/**"
 SPDX-FileCopyrightText = "The html5ever Project Developers"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
@@ -216,7 +216,7 @@ SPDX-FileCopyrightText = "Sébastien Crozet"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = "nalgebra-0.33.0-new-solver/**"
+path = "nalgebra-0.33.0-old-solver/**"
 SPDX-FileCopyrightText = "Sébastien Crozet"
 SPDX-License-Identifier = "Apache-2.0"
 
@@ -271,7 +271,7 @@ SPDX-FileCopyrightText = "serde contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = "serde-1.0.219-new-solver/**"
+path = "serde-1.0.219-old-solver/**"
 SPDX-FileCopyrightText = "serde contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
@@ -301,7 +301,7 @@ SPDX-FileCopyrightText = "syn contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = "syn-2.0.101-new-solver/**"
+path = "syn-2.0.101-old-solver/**"
 SPDX-FileCopyrightText = "syn contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
@@ -345,7 +345,7 @@ SPDX-FileCopyrightText = "typenum contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = "typenum-1.18.0-new-solver/**"
+path = "typenum-1.18.0-old-solver/**"
 SPDX-FileCopyrightText = "typenum contributors"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
@@ -380,6 +380,6 @@ SPDX-FileCopyrightText = "The Rust Project Developers (see https://thanks.rust-l
 SPDX-License-Identifier = "MIT OR Apache-2.0"
 
 [[annotations]]
-path = "wg-grammar-new-solver/**"
+path = "wg-grammar-old-solver/**"
 SPDX-FileCopyrightText = "The Rust Project Developers (see https://thanks.rust-lang.org)"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
