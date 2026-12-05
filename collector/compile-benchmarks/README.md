@@ -102,7 +102,7 @@ compiler in interesting ways.
   one involving
   [`exhaustive_patterns`](https://github.com/rust-lang/rust/pull/79394)) of
   `match` code that caused bad performance in the past.
-- **next-solver-stress**: Contains reduced cases for several next-solver
+- **trait-solver-stress**: Contains reduced cases for several next trait solver
   performance regressions: redundant fulfillment scans
   ([rust-lang/rust#159933](https://github.com/rust-lang/rust/issues/159933)),
   nested RPIT parser combinators
