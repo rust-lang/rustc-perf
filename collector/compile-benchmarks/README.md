@@ -102,6 +102,8 @@ compiler in interesting ways.
   one involving
   [`exhaustive_patterns`](https://github.com/rust-lang/rust/pull/79394)) of
   `match` code that caused bad performance in the past.
+- **mir-path-stress**: Stress test for MirPatch on large functions that trigger a lot of SROA transforms.
+  Originally reported in [#121354](https://github.com/rust-lang/rust/issues/121354)
 - **next-solver-stress**: Contains reduced cases for several next-solver
   performance regressions: redundant fulfillment scans
   ([rust-lang/rust#159933](https://github.com/rust-lang/rust/issues/159933)),
