@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 
-// Reduced reproducers for past next-solver performance regressions.
+// Reduced reproducers for past trait solver performance regressions.
 
 mod issue_158176_alias_cycles;
 mod issue_158643_param_env;
