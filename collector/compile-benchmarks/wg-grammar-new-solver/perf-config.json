@@ -1,15 +1,8 @@
 {
-    "touch_file": "src/lib.rs",
-    "artifact": "library",
-    "category": "secondary",
-    "cargo_rustc_opts": "-Znext-solver=globally",
-    "excluded_profiles": [
-        "Doc",
-        "DocJson"
-    ],
-    "excluded_scenarios": [
-        "IncrFull",
-        "IncrPatched",
-        "IncrUnchanged"
-    ]
+  "touch_file": "src/lib.rs",
+  "artifact": "library",
+  "category": "secondary",
+  "cargo_rustc_opts": "-Znext-solver=coherence",
+  "excluded_profiles": ["Doc", "DocJson"],
+  "excluded_scenarios": ["IncrFull", "IncrPatched", "IncrUnchanged"]
 }
