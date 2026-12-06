@@ -1147,7 +1147,7 @@ impl Connection for SqliteConnection {
         no_queue_implementation_abort!()
     }
 
-    async fn update_benchmark_request_status(
+    async fn set_benchmark_request_in_progress(
         &self,
         _tag: &str,
         _status: BenchmarkRequestStatus,
