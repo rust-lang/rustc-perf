@@ -5,9 +5,9 @@ use crate::selector::{CompileTestCase, RuntimeTestCase};
 use crate::{
     ArtifactId, Benchmark, BenchmarkJob, BenchmarkJobConclusion, BenchmarkJobKind,
     BenchmarkRequest, BenchmarkRequestCancelResult, BenchmarkRequestIndex,
-    BenchmarkRequestInsertResult, BenchmarkRequestStatus, BenchmarkRequestWithErrors, BenchmarkSet,
-    CodegenBackend, CollectionId, CollectorConfig, Commit, CommitType, CompileBenchmark, Date,
-    FrontendThreads, PendingBenchmarkRequests, Profile, Target,
+    BenchmarkRequestInsertResult, BenchmarkRequestWithErrors, BenchmarkSet, CodegenBackend,
+    CollectionId, CollectorConfig, Commit, CommitType, CompileBenchmark, Date, FrontendThreads,
+    PendingBenchmarkRequests, Profile, Target,
 };
 use crate::{ArtifactIdNumber, Index};
 use chrono::{DateTime, TimeZone, Utc};
@@ -1147,11 +1147,7 @@ impl Connection for SqliteConnection {
         no_queue_implementation_abort!()
     }
 
-    async fn update_benchmark_request_status(
-        &self,
-        _tag: &str,
-        _status: BenchmarkRequestStatus,
-    ) -> anyhow::Result<()> {
+    async fn set_benchmark_request_in_progress(&self, _tag: &str) -> anyhow::Result<()> {
         no_queue_implementation_abort!()
     }
 
