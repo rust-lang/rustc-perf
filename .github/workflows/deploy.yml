@@ -5,11 +5,8 @@ on:
       - main
   workflow_dispatch:
 
-permissions:     
+permissions:
   contents: read
-
-env:
-  AWS_ACCESS_KEY_ID: AKIA46X5W6CZBLO3VBND
 
 concurrency: deploy
 
@@ -17,6 +14,9 @@ jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write # Required for OIDC authentication to AWS
     steps:
       - name: Checkout the source code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -24,24 +24,34 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@cbe3b392738ccf3f987d68400dafcf4b0624a56c # v6.2.4
+        with:
+          role-to-assume: arn:aws:iam::890664054962:role/ci--rust-lang--rustc-perf
+          aws-region: us-west-1
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@03f1aad4c6c7ffd436567f42f9384779290529bd # v2.1.7
+
       - uses: docker/setup-buildx-action@885d1462b80bc1c1c7f0b00334ad271f09369c55 # v2.10.0
-      - name: Build Docker image
+
+      - name: Build and tag the Docker image
         uses: docker/build-push-action@0a97817b6ade9f46837855d676c4cca3a2471fc9 # v4.2.1
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: rust-rustc-perf
+          IMAGE_TAG: latest
         with:
           context: .
-          # Export the image to Docker to make it available in the next step
-          load: true
-          tags: rustc-perf
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.REPOSITORY }}:${{ env.IMAGE_TAG }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Deploy to production
-        uses: rust-lang/simpleinfra/github-actions/upload-docker-image@8a84f3f40d2cf82dbea7dd67d027ded23a008521 # master
-        with:
-          image: rustc-perf
-          repository: rust-rustc-perf
-          region: us-west-1
-          redeploy_ecs_cluster: rust-ecs-prod
-          redeploy_ecs_service: rustc-perf
-          aws_access_key_id: "${{ env.AWS_ACCESS_KEY_ID }}"
-          aws_secret_access_key: "${{ secrets.AWS_SECRET_ACCESS_KEY }}"
+      - name: Kick ECS to deploy new version
+        shell: bash
+        run: |
+          aws ecs update-service --service rustc-perf --cluster rust-ecs-prod --force-new-deployment
+          # Poll every 15 seconds until a successful state has been reached. Fail after 40 failed checks.
+          aws ecs wait services-stable --services rustc-perf --cluster rust-ecs-prod
