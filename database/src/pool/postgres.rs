@@ -1586,31 +1586,15 @@ where
         Ok(BenchmarkRequestIndex { all })
     }
 
-    async fn set_benchmark_request_in_progress(
-        &self,
-        tag: &str,
-        status: BenchmarkRequestStatus,
-    ) -> anyhow::Result<()> {
-        // We cannot use this function to mark requests as complete, as
-        // we need to know if all jobs are complete first.
-        let artifacts_ready_at = match status {
-            BenchmarkRequestStatus::WaitingForArtifacts => None,
-            BenchmarkRequestStatus::ArtifactsReady { artifacts_ready_at }
-            | BenchmarkRequestStatus::InProgress { artifacts_ready_at } => Some(artifacts_ready_at),
-            BenchmarkRequestStatus::Completed { .. } => panic!(
-                "Please use `mark_benchmark_request_as_completed(...)` to complete benchmark_requests"
-            ),
-        };
-
-        let status_str = status.as_str();
+    async fn set_benchmark_request_in_progress(&self, tag: &str) -> anyhow::Result<()> {
         let modified_rows = self
             .conn()
             .execute(
                 r#"
                 UPDATE benchmark_request
-                SET status = $1, artifacts_ready_at = $2
-                WHERE tag = $3;"#,
-                &[&status_str, &artifacts_ready_at, &tag],
+                SET status = $1
+                WHERE tag = $2;"#,
+                &[&BENCHMARK_JOB_STATUS_IN_PROGRESS_STR, &tag],
             )
             .await
             .context("failed to update benchmark request status")?;

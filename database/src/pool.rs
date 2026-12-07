@@ -2,8 +2,8 @@ use crate::selector::{CompileTestCase, RuntimeTestCase};
 use crate::{
     ArtifactId, ArtifactIdNumber, BenchmarkJob, BenchmarkJobConclusion, BenchmarkJobKind,
     BenchmarkRequest, BenchmarkRequestCancelResult, BenchmarkRequestIndex,
-    BenchmarkRequestInsertResult, BenchmarkRequestStatus, BenchmarkRequestWithErrors, BenchmarkSet,
-    CodegenBackend, CollectorConfig, CompileBenchmark, PendingBenchmarkRequests, Target,
+    BenchmarkRequestInsertResult, BenchmarkRequestWithErrors, BenchmarkSet, CodegenBackend,
+    CollectorConfig, CompileBenchmark, PendingBenchmarkRequests, Target,
 };
 use crate::{CollectionId, FrontendThreads, Index, Profile, Scenario};
 use chrono::{DateTime, Utc};
@@ -187,11 +187,7 @@ pub trait Connection: Send + Sync {
 
     /// Update the status of a `benchmark_request` with the given `tag`.
     /// If no such request exists in the DB, returns an error.
-    async fn set_benchmark_request_in_progress(
-        &self,
-        tag: &str,
-        status: BenchmarkRequestStatus,
-    ) -> anyhow::Result<()>;
+    async fn set_benchmark_request_in_progress(&self, tag: &str) -> anyhow::Result<()>;
 
     /// Update a Try commit to have a `sha` and `parent_sha`. Will update the
     /// status of the request to the "artifacts_ready" state.
@@ -428,7 +424,9 @@ mod tests {
     use crate::metric::Metric;
     use crate::tests::builder::{CollectorBuilder, RequestBuilder, job};
     use crate::tests::run_postgres_test;
-    use crate::{BenchmarkRequestType, Commit, CommitType, Date, tests::run_db_test};
+    use crate::{
+        BenchmarkRequestStatus, BenchmarkRequestType, Commit, CommitType, Date, tests::run_db_test,
+    };
     use chrono::Utc;
     use std::assert_matches;
     use std::collections::BTreeSet;
@@ -650,14 +648,7 @@ mod tests {
                 .await;
             ctx.complete_request("parent-sha-2").await;
 
-            db.set_benchmark_request_in_progress(
-                "sha-2",
-                BenchmarkRequestStatus::InProgress {
-                    artifacts_ready_at: Utc::now(),
-                },
-            )
-            .await
-            .unwrap();
+            db.set_benchmark_request_in_progress("sha-2").await.unwrap();
 
             let pending = db.load_pending_benchmark_requests().await.unwrap();
             let requests = pending.requests;
@@ -1483,5 +1474,66 @@ mod tests {
             Ok(ctx)
         })
         .await;
+    }
+
+    #[tokio::test]
+    async fn try_request_status_flow() {
+        run_postgres_test(|ctx| async {
+            let db = ctx.db();
+
+            // Insert try request
+            let request = ctx.insert_try_request(1, 1).await;
+            assert_eq!(request.status, BenchmarkRequestStatus::WaitingForArtifacts);
+
+            // Attach sha
+            let commit_time = Utc::now();
+            db.attach_shas_to_try_benchmark_request(
+                1,
+                "sha",
+                "parent-sha",
+                commit_time
+            ).await.unwrap();
+            let request = &db.load_pending_benchmark_requests().await.unwrap().requests[0];
+            let BenchmarkRequestStatus::ArtifactsReady { artifacts_ready_at: artifacts_ready_at_when_inserted } = request.status else { panic!() };
+            assert!(artifacts_ready_at_when_inserted >= commit_time);
+
+            // In progress
+            db.set_benchmark_request_in_progress("sha").await.unwrap();
+            let request = &db.load_pending_benchmark_requests().await.unwrap().requests[0];
+            assert_matches!(request.status, BenchmarkRequestStatus::InProgress { artifacts_ready_at } if artifacts_ready_at_when_inserted == artifacts_ready_at);
+
+            // Mark job as complete
+            db
+                .add_collector_config("collector", Target::X86_64UnknownLinuxGnu, 0, true)
+                .await.unwrap();
+            let job_id = db.enqueue_benchmark_job(
+                request.tag().unwrap(),
+                Target::X86_64UnknownLinuxGnu,
+                CodegenBackend::Llvm,
+                Profile::Opt,
+                0,
+                &[],
+                BenchmarkJobKind::Runtime,
+                false,
+            )
+                .await
+                .unwrap();
+            let (_, _) = db
+                .dequeue_benchmark_job("collector", Target::X86_64UnknownLinuxGnu, BenchmarkSet(0))
+                .await
+                .unwrap()
+                .unwrap();
+            db.mark_benchmark_job_as_completed(job_id, BenchmarkJobConclusion::Success)
+                .await
+                .unwrap();
+            ctx.complete_request("sha").await;
+            let request = &db.get_last_n_completed_benchmark_requests(1).await.unwrap()[0];
+            let BenchmarkRequestStatus::Completed { artifacts_ready_at, completed_at, duration: _ } = request.request.status else { panic!() };
+            assert_eq!(artifacts_ready_at, artifacts_ready_at_when_inserted);
+            assert!(completed_at >= artifacts_ready_at);
+
+            Ok(ctx)
+        })
+            .await;
     }
 }

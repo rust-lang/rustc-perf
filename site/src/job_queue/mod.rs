@@ -522,12 +522,7 @@ pub async fn enqueue_benchmark_request(
     }
 
     tx.conn()
-        .set_benchmark_request_in_progress(
-            request_tag,
-            BenchmarkRequestStatus::InProgress {
-                artifacts_ready_at: Utc::now(),
-            },
-        )
+        .set_benchmark_request_in_progress(request_tag)
         .await
         .context("Updating benchmark request status to in progress")?;
     tx.commit().await.context("Transaction commit")?;
@@ -737,8 +732,8 @@ mod tests {
     use database::tests::builder::CollectorBuilder;
     use database::tests::run_postgres_test;
     use database::{
-        BenchmarkJobConclusion, BenchmarkJobKind, BenchmarkRequest, BenchmarkRequestStatus,
-        BenchmarkSet, CodegenBackend, Profile, Target,
+        BenchmarkJobConclusion, BenchmarkJobKind, BenchmarkRequest, BenchmarkSet, CodegenBackend,
+        Profile, Target,
     };
     use std::time::Duration;
 
@@ -911,14 +906,7 @@ mod tests {
             db.attach_shas_to_try_benchmark_request(16, "try1", "rrr", Utc::now())
                 .await
                 .unwrap();
-            db.set_benchmark_request_in_progress(
-                "try1",
-                BenchmarkRequestStatus::InProgress {
-                    artifacts_ready_at: Utc::now(),
-                },
-            )
-            .await
-            .unwrap();
+            db.set_benchmark_request_in_progress("try1").await.unwrap();
             db.attach_shas_to_try_benchmark_request(17, "baz", "foo", Utc::now())
                 .await
                 .unwrap();

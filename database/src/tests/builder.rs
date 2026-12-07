@@ -1,8 +1,7 @@
 use crate::pool::JobEnqueueResult;
 use crate::{
-    BenchmarkJob, BenchmarkJobConclusion, BenchmarkJobKind, BenchmarkRequest,
-    BenchmarkRequestStatus, BenchmarkSet, CodegenBackend, CollectorConfig, Connection, Profile,
-    Target,
+    BenchmarkJob, BenchmarkJobConclusion, BenchmarkJobKind, BenchmarkRequest, BenchmarkSet,
+    CodegenBackend, CollectorConfig, Connection, Profile, Target,
 };
 use chrono::Utc;
 use hashbrown::{HashMap, HashSet};
@@ -63,14 +62,9 @@ impl RequestBuilder {
     }
 
     pub async fn set_in_progress(self, db: &dyn Connection) -> Self {
-        db.set_benchmark_request_in_progress(
-            self.tag(),
-            BenchmarkRequestStatus::InProgress {
-                artifacts_ready_at: Utc::now(),
-            },
-        )
-        .await
-        .unwrap();
+        db.set_benchmark_request_in_progress(self.tag())
+            .await
+            .unwrap();
         self
     }
 
