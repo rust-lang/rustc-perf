@@ -2540,7 +2540,7 @@ async fn bench_compile(
     let end = start.elapsed();
 
     eprintln!(
-        "collection took {:?} with {} failed benchmarks. {} succesful benchmarks got written to the database",
+        "collection took {:?} with {} failed benchmarks. {} successful benchmarks got written to the database",
         end,
         *errors.errors.get_mut(),
         *errors.successes.get_mut()
