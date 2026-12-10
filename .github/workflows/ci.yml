@@ -8,9 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  AWS_ACCESS_KEY_ID: AKIA46X5W6CZBLO3VBND
-
 jobs:
   test-linux:
     name: Test on Linux
