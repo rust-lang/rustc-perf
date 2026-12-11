@@ -103,7 +103,7 @@ pub async fn handle_compile_detail_sections(
         target: Target,
         frontend_threads: FrontendThreads,
     ) -> Option<CompilationSections> {
-        let id = SelfProfileId::Simple {
+        let id = SelfProfileId {
             artifact_id: aid,
             benchmark: benchmark.into(),
             profile,

@@ -146,18 +146,6 @@ pub trait Connection: Send + Sync {
     /// Returns the PR associated with an artifact with the given SHA, if available.
     async fn pr_of(&self, sha: &str) -> Option<u32>;
 
-    /// Returns the collection ids corresponding to the query. Usually just one.
-    ///
-    /// Currently only supported by postgres (sqlite does not store self-profile
-    /// results in the raw format).
-    async fn list_self_profile(
-        &self,
-        aid: ArtifactId,
-        crate_: &str,
-        profile: &str,
-        cache: &str,
-    ) -> Vec<(ArtifactIdNumber, CollectionId)>;
-
     /// Removes all data associated with the given artifact.
     async fn purge_artifact(&self, aid: &ArtifactId);
 

@@ -1076,44 +1076,6 @@ impl Connection for SqliteConnection {
         None
     }
 
-    async fn list_self_profile(
-        &self,
-        aid: ArtifactId,
-        crate_: &str,
-        profile: &str,
-        scenario: &str,
-    ) -> Vec<(ArtifactIdNumber, CollectionId)> {
-        self.raw_ref()
-            .prepare(
-                "select aid, cid from raw_self_profile where
-        crate = ?1 and
-        profile = ?2 and
-        cache = ?3 and
-        aid = (select id from artifact where name = ?4);",
-            )
-            .unwrap()
-            .query_map(
-                params![
-                    &crate_,
-                    profile,
-                    scenario,
-                    &match aid {
-                        ArtifactId::Commit(c) => c.sha,
-                        ArtifactId::Tag(a) => a,
-                    }
-                ],
-                |r| {
-                    Ok((
-                        ArtifactIdNumber(r.get::<_, i32>(0)? as u32),
-                        CollectionId(r.get(1)?),
-                    ))
-                },
-            )
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap()
-    }
-
     async fn purge_artifact(&self, aid: &ArtifactId) {
         // Once we delete the artifact, all data associated with it should also be deleted
         // thanks to ON DELETE CASCADE.

@@ -257,7 +257,7 @@ impl Processor for BenchProcessor<'_> {
                         log::error!("Failed to store self-profile result: {error:?}");
                     }
 
-                    let id = SelfProfileId::Simple {
+                    let id = SelfProfileId {
                         artifact_id: self.collector_ctx.artifact_id.clone(),
                         benchmark: self.benchmark.clone(),
                         profile: profile.profile,

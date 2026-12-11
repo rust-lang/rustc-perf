@@ -2,10 +2,7 @@ use crate::compile::benchmark::BenchmarkName;
 use crate::compile::execute::SelfProfileFiles;
 use analyzeme::ProfilingData;
 use anyhow::Context;
-use database::{
-    ArtifactId, ArtifactIdNumber, CodegenBackend, CollectionId, FrontendThreads, Profile, Scenario,
-    Target,
-};
+use database::{ArtifactId, CodegenBackend, FrontendThreads, Profile, Scenario, Target};
 use reqwest::StatusCode;
 use std::future::Future;
 use std::io::{Cursor, Read};
@@ -16,117 +13,45 @@ use std::time::Instant;
 /// Identifies a self-profile archive. Provides a single location to write the archive to.
 ///
 /// However, this struct provides several paths for possible archive locations to support
-/// already recorded legacy profiles. These paths are orthogonal to SelfProfileId enum variants
-/// and are not dependent on the database layout.
-/// Currently works for `/<frontend_threads>/` part only.
+/// already recorded profiles. Currently works for `/<frontend_threads>/` part only.
 #[derive(Debug, Hash, PartialEq, Eq, Clone)]
-pub enum SelfProfileId {
-    /// Legacy ID with artifact ID number and collection ID
-    /// Exists for backwards compatibility with old self-profile links.
-    /// TODO: remove in Q3 2026
-    Legacy {
-        artifact_id_number: ArtifactIdNumber,
-        collection: CollectionId,
-        benchmark: BenchmarkName,
-        profile: Profile,
-        scenario: Scenario,
-    },
-    /// Simplified ID with artifact name and without collection ID
-    Simple {
-        artifact_id: ArtifactId,
-        benchmark: BenchmarkName,
-        target: Target,
-        backend: CodegenBackend,
-        profile: Profile,
-        scenario: Scenario,
-        frontend_threads: FrontendThreads,
-    },
+pub struct SelfProfileId {
+    pub artifact_id: ArtifactId,
+    pub benchmark: BenchmarkName,
+    pub target: Target,
+    pub backend: CodegenBackend,
+    pub profile: Profile,
+    pub scenario: Scenario,
+    pub frontend_threads: FrontendThreads,
 }
 
 impl SelfProfileId {
-    /// FIXME: DRY when removing SelfProfileId::Legacy support
-    fn relative_file_path_to_read_variants(&self) -> Vec<PathBuf> {
-        match self {
-            Self::Legacy { .. } => vec![self.relative_file_path_to_write()],
-            // Here we don't include the `frontend_threads` part
-            Self::Simple {
-                artifact_id,
-                benchmark,
-                target,
-                backend: codegen_backend,
-                profile,
-                scenario,
-                ..
-            } => {
-                let primary = self.relative_file_path_to_write();
-                let secondary = {
-                    let artifact_name = match artifact_id {
-                        ArtifactId::Commit(c) => &c.sha,
-                        ArtifactId::Tag(name) => name,
-                    };
-                    PathBuf::from("self-profile")
-                        .join(artifact_name)
-                        .join(benchmark.0.as_str())
-                        .join(target.to_string())
-                        .join(codegen_backend.to_string())
-                        .join(profile.to_string())
-                        .join(scenario.to_id())
-                        .join("self-profile.mm_profdata.sz")
-                };
-                vec![primary, secondary]
-            }
-        }
+    // self-profile/<artifact id>/<benchmark>/<target>/<backend>/<profile>/<scenario>
+    fn base_path(&self) -> PathBuf {
+        let artifact_name = match &self.artifact_id {
+            ArtifactId::Commit(c) => &c.sha,
+            ArtifactId::Tag(name) => name,
+        };
+        PathBuf::from("self-profile")
+            .join(artifact_name)
+            .join(self.benchmark.0.as_str())
+            .join(self.target.to_string())
+            .join(self.backend.to_string())
+            .join(self.profile.to_string())
+            .join(self.scenario.to_id())
     }
-    fn relative_file_path_to_write(&self) -> PathBuf {
-        match self {
-            //  self-profile/<artifact id number>/<benchmark>/<profile>/<scenario>
-            //    /self-profile-<collection-id>.mm_profdata.sz
-            SelfProfileId::Legacy {
-                profile,
-                benchmark,
-                collection,
-                artifact_id_number,
-                scenario,
-            } => PathBuf::from("self-profile")
-                .join(artifact_id_number.0.to_string())
-                .join(benchmark.0.as_str())
-                .join(profile.to_string())
-                .join(scenario.to_id())
-                .join(format!("self-profile-{collection}.mm_profdata.sz")),
 
-            // self-profile/
-            // <artifact id>/
-            // <benchmark>/
-            // <target>/
-            // <backend>/
-            // <profile>/
-            // <scenario>/
-            // <frontend_threads>/
-            // self-profile.mm_profdata.sz
-            SelfProfileId::Simple {
-                artifact_id,
-                benchmark,
-                profile,
-                scenario,
-                frontend_threads,
-                backend: codegen_backend,
-                target,
-            } => {
-                let artifact_name = match artifact_id {
-                    ArtifactId::Commit(c) => &c.sha,
-                    ArtifactId::Tag(name) => name,
-                };
-                PathBuf::from("self-profile")
-                    .join(artifact_name)
-                    .join(benchmark.0.as_str())
-                    .join(target.to_string())
-                    .join(codegen_backend.to_string())
-                    .join(profile.to_string())
-                    .join(scenario.to_id())
-                    .join(format!("frontend_threads_{}", frontend_threads.0))
-                    .join("self-profile.mm_profdata.sz")
-            }
-        }
+    fn relative_file_path_to_read_variants(&self) -> Vec<PathBuf> {
+        // Older profiles were stored without the `frontend_threads` part
+        let secondary = self.base_path().join("self-profile.mm_profdata.sz");
+        vec![self.relative_file_path_to_write(), secondary]
+    }
+
+    // <base_path>/<frontend_threads>/self-profile.mm_profdata.sz
+    fn relative_file_path_to_write(&self) -> PathBuf {
+        self.base_path()
+            .join(format!("frontend_threads_{}", self.frontend_threads.0))
+            .join("self-profile.mm_profdata.sz")
     }
 }
 

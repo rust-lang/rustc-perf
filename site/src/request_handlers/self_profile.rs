@@ -54,7 +54,6 @@ pub async fn handle_self_profile_processed_download(
 
     let base_data = if let Some(diff_against) = diff_against {
         let id = match get_self_profile_id(
-            ctxt,
             &body.benchmark,
             &diff_against,
             &body.profile,
@@ -62,9 +61,7 @@ pub async fn handle_self_profile_processed_download(
             &body.backend,
             &body.target,
             &body.frontend_threads,
-        )
-        .await
-        {
+        ) {
             Ok(id) => id,
             Err(error) => {
                 log::error!("Cannot get self-profile ID: {error}");
@@ -96,7 +93,6 @@ pub async fn handle_self_profile_processed_download(
 
     let data = {
         let id = match get_self_profile_id(
-            ctxt,
             &body.benchmark,
             &body.commit,
             &body.profile,
@@ -104,9 +100,7 @@ pub async fn handle_self_profile_processed_download(
             &body.backend,
             &body.target,
             &body.frontend_threads,
-        )
-        .await
-        {
+        ) {
             Ok(id) => id,
             Err(error) => {
                 log::error!("Cannot get self-profile ID: {error}");
@@ -188,8 +182,7 @@ pub async fn handle_self_profile_processed_download(
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn get_self_profile_id(
-    ctxt: &SiteCtxt,
+fn get_self_profile_id(
     benchmark: &str,
     commit: &str,
     profile: &str,
@@ -215,46 +208,21 @@ async fn get_self_profile_id(
         .map_err(|e| anyhow::anyhow!("invalid frontend thread count: {e:?}"))?;
     let benchmark: BenchmarkName = benchmark.into();
 
-    let conn = ctxt.conn().await;
-
-    let aid = ArtifactId::Commit(database::Commit {
+    let artifact_id = ArtifactId::Commit(database::Commit {
         sha: commit.to_owned(),
         date: database::Date::empty(),
         r#type: CommitType::Master,
     });
-    // This exists only for backwards compatibility with old self-profile data
-    // Remove in Q3 2026
-    let aids_and_cids = conn
-        .list_self_profile(
-            aid.clone(),
-            benchmark.0.as_str(),
-            profile.as_str(),
-            &scenario.to_id(),
-        )
-        .await;
 
-    let id = match aids_and_cids.first().copied() {
-        // We have a record in the DB, assume that it is the legacy ID
-        Some((aid, first_cid)) => SelfProfileId::Legacy {
-            artifact_id_number: aid,
-            collection: first_cid,
-            benchmark,
-            profile,
-            scenario,
-        },
-        // No record in the DB, assume that it is the new ID
-        None => SelfProfileId::Simple {
-            artifact_id: aid,
-            benchmark,
-            profile,
-            scenario,
-            backend,
-            target,
-            frontend_threads,
-        },
-    };
-
-    Ok(id)
+    Ok(SelfProfileId {
+        artifact_id,
+        benchmark,
+        profile,
+        scenario,
+        backend,
+        target,
+        frontend_threads,
+    })
 }
 
 // Add query data entries to `profile` for any queries in `base_profile` which are not present in
@@ -371,7 +339,6 @@ pub async fn handle_self_profile_raw_download(
     log::info!("handle_self_profile_raw_download({:?})", body);
 
     let id = match get_self_profile_id(
-        ctxt,
         &body.benchmark,
         &body.commit,
         &body.profile,
@@ -379,9 +346,7 @@ pub async fn handle_self_profile_raw_download(
         &body.backend,
         &body.target,
         &body.frontend_threads,
-    )
-    .await
-    {
+    ) {
         Ok(id) => id,
         Err(error) => {
             let mut resp =
@@ -492,7 +457,6 @@ pub async fn handle_self_profile(
 
     let mut self_profile = {
         let id = get_self_profile_id(
-            ctxt,
             benchmark.as_str(),
             &match commits.first().unwrap().clone() {
                 ArtifactId::Commit(commit) => commit.sha,
@@ -504,14 +468,12 @@ pub async fn handle_self_profile(
             target.as_str(),
             &frontend_threads.to_string(),
         )
-        .await
         .map_err(|e| e.to_string())?;
         fetch_self_profile(ctxt, id, cpu_response.next().unwrap().1).await?
     };
     let base_self_profile = match commits.get(1) {
         Some(aid) => {
             let id = get_self_profile_id(
-                ctxt,
                 benchmark.as_str(),
                 match aid {
                     ArtifactId::Commit(commit) => commit.sha.as_str(),
@@ -523,7 +485,6 @@ pub async fn handle_self_profile(
                 target.as_str(),
                 &frontend_threads.to_string(),
             )
-            .await
             .map_err(|e| e.to_string())?;
             Some(fetch_self_profile(ctxt, id, cpu_response.next().unwrap().1).await?)
         }

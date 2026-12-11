@@ -1337,43 +1337,6 @@ where
             .unwrap()
             .map(|r| r.get::<_, i32>(0) as u32)
     }
-    async fn list_self_profile(
-        &self,
-        aid: ArtifactId,
-        crate_: &str,
-        profile: &str,
-        scenario: &str,
-    ) -> Vec<(ArtifactIdNumber, CollectionId)> {
-        self.conn()
-            .query(
-                "
-            select aid, cid from raw_self_profile where
-                crate = $1
-                and profile = $2
-                and cache = $3
-                and aid = (select id from artifact where name = $4);
-        ",
-                &[
-                    &crate_,
-                    &profile,
-                    &scenario,
-                    &match aid {
-                        ArtifactId::Commit(c) => c.sha,
-                        ArtifactId::Tag(a) => a,
-                    },
-                ],
-            )
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|r| {
-                (
-                    ArtifactIdNumber(r.get::<_, i32>(0) as u32),
-                    CollectionId(r.get(1)),
-                )
-            })
-            .collect()
-    }
 
     async fn get_bootstrap(&self, aids: &[ArtifactIdNumber]) -> Vec<Option<Duration>> {
         let mut result = vec![None; aids.len()];
