@@ -1714,7 +1714,7 @@ async fn run_benchmark_job(
                 Ok(toolchain) => toolchain,
                 Err(ToolchainDownloadError::RustcShaNotFound) => {
                     return Err(BenchmarkJobError::Permanent(anyhow::anyhow!(
-                        "Artifacts for SHA `{}`, target `{}`, backend `{}` and profile `{}` were not found on CI servers",
+                        "Artifacts for SHA `{}`, target `{}`, backend `{}` and profile `{}` were not found on CI servers. Check if the try build executed with the needed jobs.",
                         commit.sha,
                         job.target().as_str(),
                         job.backend().as_str(),
