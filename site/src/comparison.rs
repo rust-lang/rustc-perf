@@ -272,9 +272,12 @@ async fn expand_rollup(
 ) -> anyhow::Result<bool> {
     let comments = graphql.get_comments(pr).await?;
     let mut complete = true;
-    for member_sha in
-        find_and_parse_unrolled_build_comment(comments.iter().map(|c| c.body.as_str()))?
-    {
+    for member_sha in find_and_parse_unrolled_build_comment(
+        comments
+            .iter()
+            .filter(|c| c.is_authored_by_bors())
+            .map(|c| c.body.as_str()),
+    )? {
         *num_comparisons += 1;
         let comparison = compare_given_commits(
             start.clone(),

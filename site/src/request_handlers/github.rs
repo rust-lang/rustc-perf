@@ -1,6 +1,7 @@
 use crate::api::{ServerResult, github};
 use crate::github::{
-    COMMENT_MARK_TEMPORARY, client, enqueue_sha, github_api_url, parse_homu_comment,
+    BORS_BOT_USER_ID, COMMENT_MARK_TEMPORARY, client, enqueue_sha, github_api_url,
+    parse_homu_comment,
 };
 use crate::load::SiteCtxt;
 use std::fmt::Write;
@@ -55,7 +56,8 @@ async fn handle_issue(ctxt: Arc<SiteCtxt>, issue: github::Issue, comment: github
     }
 
     let gh_client = client::Client::from_ctxt(&ctxt, github_api_url(&ctxt));
-    if comment.body.contains(" homu: ")
+    // Only trust try build results posted by bors, anyone can write a fake homu block
+    if comment.user.id == BORS_BOT_USER_ID
         && let Some(sha) = parse_homu_comment(&comment.body).await
     {
         let commit = match gh_client.get_commit(&sha).await {
@@ -87,8 +89,7 @@ async fn handle_issue(ctxt: Arc<SiteCtxt>, issue: github::Issue, comment: github
     }
 
     // Do not react to @rust-timer commands sent by the bors GitHub App
-    // https://api.github.com/users/rust-bors[bot]
-    if comment.body.contains(RUST_TIMER_PREFIX) && comment.user.id != 122020455 {
+    if comment.body.contains(RUST_TIMER_PREFIX) && comment.user.id != BORS_BOT_USER_ID {
         handle_rust_timer(ctxt, &gh_client, comment, issue).await;
     }
 }
@@ -324,6 +325,7 @@ async fn handle_triage_command(
                     // Comment is likely to be one of the last ones, and in case somehow multiple comments
                     // match it's better to take the last one
                     .rev()
+                    .filter(|c| c.is_authored_by_bors())
                     .map(|c| c.body.as_str()),
             ) {
                 Ok(shas) => shas,
