@@ -904,7 +904,7 @@ pub fn write_combined_metrics_table(
     message: &mut String,
 ) {
     writeln!(message, "| Metric | Mean | Min | Max | Count |").unwrap();
-    writeln!(message, "|:-------|:----:|:---:|:---:|------:|").unwrap();
+    writeln!(message, "|:-------|-----:|----:|----:|------:|").unwrap();
 
     for (name, metric, summary) in metrics {
         write!(
@@ -1994,7 +1994,7 @@ mod tests {
             (Metric::CacheMisses, 5.8, 4.7),
         ]), @"
         | Metric | Mean | Min | Max | Count |
-        |:-------|:----:|:---:|:---:|------:|
+        |:-------|-----:|----:|----:|------:|
         | [cycles](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cycles) | ✅ -14.9% | -20.0% | -20.0% | 2 |
         | [wall-time](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=wall-time) | ❌ 19.1% | 14.6% | 14.6% | 3 |
         | [size:linked_artifact](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:linked_artifact) |  | | | 0 |
