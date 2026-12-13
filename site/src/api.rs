@@ -44,7 +44,7 @@ where
 pub mod info {
     use serde::Serialize;
 
-    #[derive(Debug, Clone, PartialEq, Serialize)]
+    #[derive(Debug, Serialize)]
     pub struct Response {
         /// Sorted list of known compile metrics
         pub compile_metrics: Vec<String>,
@@ -59,7 +59,13 @@ pub mod info {
 
 pub mod dashboard {
     use serde::{Deserialize, Serialize};
-    #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+
+    #[derive(Debug, Deserialize)]
+    pub struct Request {
+        pub target: Option<String>,
+    }
+
+    #[derive(Default, Debug, Serialize)]
     pub struct Cases {
         pub clean_averages: Vec<f64>,
         pub base_incr_averages: Vec<f64>,
@@ -67,12 +73,7 @@ pub mod dashboard {
         pub println_incr_averages: Vec<f64>,
     }
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
-    pub struct Request {
-        pub target: Option<String>,
-    }
-
-    #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[derive(Default, Debug, Serialize)]
     pub struct Response {
         pub versions: Vec<String>,
         pub check: Cases,
@@ -88,7 +89,7 @@ pub mod graph {
     use collector::Bound;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub benchmark: String,
         pub profile: String,
@@ -99,7 +100,7 @@ pub mod graph {
         pub kind: GraphKind,
     }
 
-    #[derive(Debug, PartialEq, Clone, Serialize)]
+    #[derive(Debug, Serialize)]
     pub struct Response {
         pub series: Series,
     }
@@ -110,7 +111,7 @@ pub mod graphs {
     use serde::{Deserialize, Serialize};
     use std::collections::{HashMap, HashSet};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, PartialEq, Deserialize)]
     pub struct Request {
         pub start: Bound,
         pub end: Bound,
@@ -124,7 +125,7 @@ pub mod graphs {
         pub frontend_threads: Option<String>,
     }
 
-    #[derive(Debug, PartialEq, Copy, Clone, Serialize, Deserialize)]
+    #[derive(Debug, PartialEq, Copy, Clone, Deserialize)]
     #[serde(rename_all = "lowercase")]
     pub enum GraphKind {
         // Raw data
@@ -135,7 +136,7 @@ pub mod graphs {
         PercentRelative,
     }
 
-    #[derive(Debug, PartialEq, Clone, Serialize)]
+    #[derive(Debug, Serialize)]
     pub struct Series {
         // y-values
         pub points: Vec<f32>,
@@ -143,7 +144,7 @@ pub mod graphs {
         pub interpolated_indices: HashSet<u16>,
     }
 
-    #[derive(Debug, PartialEq, Clone, Serialize)]
+    #[derive(Debug, Serialize)]
     pub struct Response {
         // (UTC timestamp in seconds, sha)
         pub commits: Vec<(i64, String)>,
@@ -157,7 +158,7 @@ pub mod detail_graphs {
     use collector::Bound;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub start: Bound,
         pub end: Bound,
@@ -183,7 +184,7 @@ pub mod detail_sections {
     use collector::Bound;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub start: Bound,
         pub end: Bound,
@@ -223,7 +224,7 @@ pub mod runtime_detail_graphs {
     use collector::Bound;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub start: Bound,
         pub end: Bound,
@@ -246,14 +247,14 @@ pub mod toolchain {
     use hashbrown::HashMap;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub start: Bound,
         pub end: Bound,
         pub min_seconds: u32,
     }
 
-    #[derive(Debug, Clone, Serialize)]
+    #[derive(Debug, Serialize)]
     pub struct Response {
         // (UTC timestamp, sha)
         pub commits: Vec<(i64, String)>,
@@ -273,14 +274,14 @@ pub mod comparison {
     use serde::{Deserialize, Serialize};
     use std::collections::HashMap;
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub start: Bound,
         pub end: Bound,
         pub stat: Metric,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Serialize)]
     pub struct CompileBenchmarkMetadata {
         pub name: String,
         pub category: String,
@@ -447,9 +448,9 @@ pub mod status {
 }
 
 pub mod self_profile_raw {
-    use serde::{Deserialize, Serialize};
+    use serde::Deserialize;
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub commit: String,
         pub benchmark: String,
@@ -463,9 +464,9 @@ pub mod self_profile_raw {
 }
 
 pub mod self_profile_processed {
-    use serde::{Deserialize, Serialize};
+    use serde::Deserialize;
 
-    #[derive(Debug, PartialEq, Copy, Clone, Serialize, Deserialize)]
+    #[derive(Debug, PartialEq, Deserialize)]
     #[serde(rename_all = "lowercase")]
     pub enum ProcessorType {
         #[serde(rename = "codegen-schedule")]
@@ -474,7 +475,7 @@ pub mod self_profile_processed {
         Flamegraph,
     }
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub commit: String,
         pub benchmark: String,
@@ -495,7 +496,7 @@ pub mod self_profile {
     use database::QueryLabel;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub commit: String,
         pub base_commit: Option<String>,
@@ -513,20 +514,20 @@ pub mod self_profile {
         pub frontend_threads: Option<String>,
     }
 
-    #[derive(Debug, Clone, Serialize)]
+    #[derive(Debug, Serialize)]
     pub struct Response {
         pub base_profile_delta: Option<SelfProfileDelta>,
         pub profile: SelfProfile,
     }
 
-    #[derive(Serialize, Deserialize, Debug, Clone)]
+    #[derive(Serialize, Debug, Clone)]
     pub struct SelfProfile {
         pub totals: QueryData,
         pub query_data: Vec<QueryData>,
         pub artifact_sizes: Option<Vec<ArtifactSize>>,
     }
 
-    #[derive(Serialize, Deserialize, Clone, Debug)]
+    #[derive(Serialize, Clone, Debug)]
     pub struct QueryData {
         pub label: QueryLabel,
         // Nanoseconds
@@ -574,7 +575,7 @@ pub mod self_profile {
 pub mod github {
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, PartialEq, Eq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, PartialEq, Eq, Deserialize)]
     #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
     pub enum Association {
         Owner,
@@ -586,13 +587,13 @@ pub mod github {
         None,
     }
 
-    #[derive(Debug, PartialEq, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct User {
         pub id: u64,
         pub login: String,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Comment {
         pub html_url: String,
         pub author_association: Association,
@@ -600,7 +601,7 @@ pub mod github {
         pub body: String,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    #[derive(Debug, Deserialize)]
     pub struct Issue {
         pub number: u32,
         pub comments_url: String,
@@ -608,17 +609,17 @@ pub mod github {
         pub labels: Vec<Label>,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+    #[derive(Debug, Deserialize)]
     pub struct Label {
         pub name: String,
     }
 
-    #[derive(Debug, Clone, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Repository {
         pub full_name: String,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     #[serde(untagged)]
     pub enum Request {
         Issue {
@@ -629,7 +630,7 @@ pub mod github {
         },
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Serialize)]
     pub struct Response;
 }
 
@@ -638,7 +639,7 @@ pub mod triage {
     use database::metric::Metric;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Deserialize)]
     pub struct Request {
         pub start: Bound,
         #[serde(default)]
@@ -647,6 +648,6 @@ pub mod triage {
         pub metric: Option<Metric>,
     }
 
-    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[derive(Debug, Clone, Serialize)]
     pub struct Response(pub String);
 }
