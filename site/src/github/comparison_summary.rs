@@ -283,29 +283,11 @@ pub async fn metrics_result(
     )
     .await?;
     let secondary_metrics = vec![
-        (
-            "Max RSS (memory usage)",
-            Metric::MaxRSS,
-            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::MaxRSS)
-                .await?,
-        ),
-        (
-            "Cycles",
-            Metric::CyclesUser,
-            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::CyclesUser)
-                .await?,
-        ),
-        (
-            "Binary size",
-            Metric::LinkedArtifactSize,
-            calculate_metric_comparison(
-                ctxt,
-                &commit.parent_sha,
-                &commit.sha,
-                Metric::LinkedArtifactSize,
-            )
-            .await?,
-        ),
+        ("Max RSS (memory usage)", Metric::MaxRSS),
+        ("Cycles", Metric::CyclesUser),
+        ("Wall time", Metric::WallTime),
+        ("Binary size", Metric::LinkedArtifactSize),
+        ("Metadata size", Metric::CrateMetadataSize),
     ];
 
     let instructions_irrelevant = icounts
@@ -327,24 +309,25 @@ pub async fn metrics_result(
     let (primary, secondary) = icounts.summarize_compile_by_category(&benchmark_map);
     write_metric_summary(primary, secondary, &mut metrics_result);
 
-    let secondary_metrics = secondary_metrics
-        .into_iter()
-        .map(|(name, metric, comparison)| {
-            // Combine primary and secondary results together, for now
-            let summary = ArtifactComparisonSummary::summarize(
-                comparison
-                    .compile_comparisons
-                    .clone()
-                    .into_iter()
-                    .map(|comparison| comparison.comparison)
-                    .collect(),
-            );
-            (name, metric, summary)
-        })
-        .collect::<Vec<_>>();
+    let mut secondary = vec![];
+    for (name, metric) in secondary_metrics {
+        let comparison =
+            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::WallTime)
+                .await?;
+        // Combine primary and secondary results together, for now
+        let summary = ArtifactComparisonSummary::summarize(
+            comparison
+                .compile_comparisons
+                .clone()
+                .into_iter()
+                .map(|comparison| comparison.comparison)
+                .collect(),
+        );
+        secondary.push((name, metric, summary))
+    }
 
     writeln!(metrics_result, "\n### Secondary metrics").unwrap();
-    write_combined_metrics_table(&secondary_metrics, commit, &mut metrics_result);
+    write_combined_metrics_table(&secondary, commit, &mut metrics_result);
 
     if collapse {
         writeln!(metrics_result, "</details>").unwrap();
