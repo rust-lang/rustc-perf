@@ -12,7 +12,7 @@ jobs:
     name: Publish release
     runs-on: ubuntu-22.04
     permissions:
-      contents: write
+      contents: write # Required by `gh release` to delete and create releases.
     steps:
       - name: Set version
         run: |
