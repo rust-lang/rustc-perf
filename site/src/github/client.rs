@@ -1,3 +1,4 @@
+use crate::github::BORS_BOT_USER_ID;
 use crate::load::SiteCtxt;
 use anyhow::Context;
 use chrono::{DateTime, Utc};
@@ -176,6 +177,11 @@ impl GraphQLClient {
                                 body
                                 isMinimized
                                 viewerDidAuthor
+                                author {
+                                    ... on Bot {
+                                        databaseId
+                                    }
+                                }
                             }
                             pageInfo {
                                 endCursor
@@ -336,6 +342,22 @@ pub struct ResponseComment {
     pub is_minimized: bool,
     // Is the account that fetches this comment also the original author of the comment?
     pub viewer_did_author: bool,
+    pub author: Option<ResponseCommentAuthor>,
+}
+
+impl ResponseComment {
+    pub fn is_authored_by_bors(&self) -> bool {
+        self.author
+            .as_ref()
+            .is_some_and(|a| a.database_id == Some(BORS_BOT_USER_ID))
+    }
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResponseCommentAuthor {
+    // Only set for bot accounts
+    pub database_id: Option<u64>,
 }
 
 #[derive(Debug, serde::Deserialize)]

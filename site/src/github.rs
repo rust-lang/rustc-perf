@@ -24,6 +24,10 @@ pub fn github_api_url(ctxt: &SiteCtxt) -> String {
 /// They are removed once a perf. run comparison summary is posted on a PR.
 pub const COMMENT_MARK_TEMPORARY: &str = "<!-- rust-timer: temporary -->";
 
+/// GitHub user ID of the bors GitHub App.
+/// https://api.github.com/users/rust-bors[bot]
+pub const BORS_BOT_USER_ID: u64 = 122020455;
+
 use crate::github::client::Commit;
 use database::Connection;
 
