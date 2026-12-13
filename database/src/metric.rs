@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize, de::IntoDeserializer};
 
 /// This enum contains all "known" metrics coming from rustc or profiling tools that we know
 /// (and care) about.
-#[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum Metric {
     #[serde(rename = "context-switches")]
     ContextSwitches,
@@ -78,7 +78,7 @@ impl FromStr for Metric {
 }
 
 impl Metric {
-    pub fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &'static str {
         match self {
             Metric::ContextSwitches => "context-switches",
             Metric::CpuClock => "cpu-clock",

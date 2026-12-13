@@ -7,7 +7,7 @@ use crate::load::SiteCtxt;
 
 use collector::compile::benchmark::category::Category;
 use collector::{Bound, MasterCommit};
-use database::{ArtifactId, Benchmark, Lookup};
+use database::{ArtifactId, Benchmark, Lookup, QueuedCommit};
 use database::{
     Target,
     metric::Metric,
@@ -18,6 +18,7 @@ use serde::Serialize;
 use crate::api::comparison::CompileBenchmarkMetadata;
 use crate::benchmark_metadata::get_compile_benchmarks_metadata;
 use crate::github::client::{Client, GraphQLClient, PullRequest};
+use crate::github::comparison_summary::make_comparison_url;
 use crate::github::github_api_url;
 use crate::github::triage::find_and_parse_unrolled_build_comment;
 use crate::server::comparison::StatComparison;
@@ -627,12 +628,12 @@ impl ArtifactComparisonSummary {
     }
 
     // This may be an improvement or a regression.
-    fn most_positive_change(&self) -> Option<&TestResultComparison> {
+    pub fn most_positive_change(&self) -> Option<&TestResultComparison> {
         self.relevant_comparisons.last()
     }
 
     // This may be an improvement or a regression.
-    fn most_negative_change(&self) -> Option<&TestResultComparison> {
+    pub fn most_negative_change(&self) -> Option<&TestResultComparison> {
         self.relevant_comparisons.first()
     }
 
@@ -894,6 +895,50 @@ pub fn write_summary_table(
         }
         result.push_str("|\n");
     }
+}
+
+/// Write a table that will combine several metrics together, one per row.
+pub fn write_combined_metrics_table(
+    metrics: &[(&str, Metric, ArtifactComparisonSummary)],
+    commit: &QueuedCommit,
+    message: &mut String,
+) {
+    writeln!(message, "| Metric | Mean | Min | Max | Count |").unwrap();
+    writeln!(message, "|:-------|:----:|:---:|:---:|------:|").unwrap();
+
+    for (name, metric, summary) in metrics {
+        write!(
+            message,
+            "| [{name}]({}) | ",
+            make_comparison_url(commit, *metric)
+        )
+        .unwrap();
+
+        if summary.is_relevant() {
+            let rel_change = |r: &TestResultComparison| r.relative_change() * 100.0;
+
+            let min = summary
+                .most_negative_change()
+                .map(|v| format!("{:.1}%", rel_change(v)))
+                .unwrap_or_else(|| String::new());
+            let max = summary
+                .most_negative_change()
+                .map(|v| format!("{:.1}%", rel_change(v)))
+                .unwrap_or_else(|| String::new());
+
+            let mean = summary.arithmetic_mean_of_changes();
+            let mark = if mean <= 0.0 { "✅" } else { "❌" };
+            writeln!(
+                message,
+                "{mark} {mean:.1}% | {min} | {max} | {} |",
+                summary.num_changes()
+            )
+            .unwrap();
+        } else {
+            writeln!(message, " | | | 0 |").unwrap();
+        }
+    }
+    message.push('\n');
 }
 
 /// Compare two bounds on a given stat
@@ -1512,7 +1557,7 @@ impl TestResultComparison {
         from_u8((as_u8(over_threshold) + as_u8(absolute_magnitude)) / 2)
     }
 
-    fn relative_change(&self) -> f64 {
+    pub fn relative_change(&self) -> f64 {
         let (a, b) = self.results;
         (b - a) / a
     }
@@ -1933,6 +1978,31 @@ mod tests {
         assert!(matches!(metric, Metric::MaxRSS));
     }
 
+    #[test]
+    fn combined_metrics_table() {
+        insta::assert_snapshot!(render_combined_metrics(vec![
+            // Only improvements
+            (Metric::Cycles, 5.0, 4.0),
+            (Metric::Cycles, 8.2, 7.4),
+            // Only regressions
+            (Metric::WallTime, 8.2, 9.4),
+            (Metric::WallTime, 8.2, 10.5),
+            (Metric::WallTime, 8.2, 9.4),
+            // Improvements + regressions
+            (Metric::CacheMisses, 8.2, 9.4),
+            (Metric::CacheMisses, 4.2, 1.8),
+            (Metric::CacheMisses, 5.8, 4.7),
+        ]), @"
+        | Metric | Mean | Min | Max | Count |
+        |:-------|:----:|:---:|:---:|------:|
+        | [cycles](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cycles) | ✅ -14.9% | -20.0% | -20.0% | 2 |
+        | [wall-time](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=wall-time) | ❌ 19.1% | 14.6% | 14.6% | 3 |
+        | [size:linked_artifact](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:linked_artifact) |  | | | 0 |
+        | [size:crate_metadata](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:crate_metadata) |  | | | 0 |
+        | [cache-misses](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cache-misses) | ✅ -20.5% | -57.1% | -57.1% | 3 |
+        ");
+    }
+
     // (category, before, after)
     fn check_table(values: Vec<(Category, f64, f64)>, expected: &str) {
         let mut primary_comparisons = Vec::new();
@@ -1961,5 +2031,64 @@ mod tests {
         if result != expected {
             panic!("output mismatch:\nexpected:\n{expected}actual:\n{result}");
         }
+    }
+
+    // (metric, before, after)
+    fn render_combined_metrics(values: Vec<(Metric, f64, f64)>) -> String {
+        let mut metric_map: HashMap<Metric, Vec<TestResultComparison>> = HashMap::new();
+        for (metric, before, after) in values {
+            metric_map
+                .entry(metric)
+                .or_default()
+                .push(TestResultComparison {
+                    metric,
+                    historical_data: None,
+                    results: (before, after),
+                });
+        }
+
+        let mut metrics = vec![
+            Metric::Cycles,
+            Metric::WallTime,
+            Metric::LinkedArtifactSize,
+            Metric::CrateMetadataSize,
+        ];
+        metrics.extend({
+            let mut metrics = metric_map
+                .keys()
+                .filter(|m| !metrics.contains(m))
+                .collect::<Vec<_>>();
+            metrics.sort();
+            metrics
+        });
+
+        let data = metrics
+            .into_iter()
+            .map(|metric| {
+                let comparisons = metric_map.remove(&metric).unwrap_or_default();
+                (
+                    metric.as_str(),
+                    metric,
+                    ArtifactComparisonSummary::summarize(comparisons),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let mut message = String::new();
+        write_combined_metrics_table(
+            &data,
+            &QueuedCommit {
+                pr: 0,
+                sha: "commit-sha".to_string(),
+                parent_sha: "".to_string(),
+                include: None,
+                exclude: None,
+                runs: None,
+                commit_date: None,
+                backends: None,
+            },
+            &mut message,
+        );
+        message
     }
 }
