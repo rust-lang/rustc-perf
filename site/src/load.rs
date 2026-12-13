@@ -143,7 +143,8 @@ impl SiteCtxt {
                     github_api_token: std::env::var("GITHUB_API_TOKEN").ok(),
                     github_webhook_secret: std::env::var("GITHUB_WEBHOOK_SECRET").ok(),
                 },
-                "rust-lang/rust".to_string(),
+                std::env::var("RUSTC_PERF_REPOSITORY")
+                    .unwrap_or_else(|_| "rust-lang/rust".to_string()),
             )?
         };
 
