@@ -29,9 +29,15 @@ pub async fn handle_github_webhook(
     match request {
         github::Request::Issue {
             action,
+            repository,
             issue,
             comment,
         } => {
+            // Ignore comments from a different repository
+            if repository.full_name != ctxt.config.repo_full_name() {
+                return Ok(github::Response);
+            }
+
             // Ignore edits and other comment actions
             if action != "created" {
                 return Ok(github::Response);

@@ -613,11 +613,17 @@ pub mod github {
         pub name: String,
     }
 
+    #[derive(Debug, Clone, Deserialize)]
+    pub struct Repository {
+        pub full_name: String,
+    }
+
     #[derive(Debug, Clone, Serialize, Deserialize)]
     #[serde(untagged)]
     pub enum Request {
         Issue {
             action: String,
+            repository: Repository,
             issue: Issue,
             comment: Comment,
         },
