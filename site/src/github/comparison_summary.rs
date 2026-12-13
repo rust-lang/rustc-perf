@@ -284,8 +284,8 @@ pub async fn metrics_result(
     .await?;
     let secondary_metrics = vec![
         ("Max RSS (memory usage)", Metric::MaxRSS),
-        ("Cycles", Metric::CyclesUser),
-        ("Wall time", Metric::WallTime),
+        ("Cycles*", Metric::CyclesUser),
+        ("Wall time*", Metric::WallTime),
         ("Binary size", Metric::LinkedArtifactSize),
         ("Metadata size", Metric::CrateMetadataSize),
     ];
@@ -326,7 +326,16 @@ pub async fn metrics_result(
         secondary.push((name, metric, summary))
     }
 
-    writeln!(metrics_result, "\n### Secondary metrics").unwrap();
+    writeln!(
+        metrics_result,
+        r#"
+### Secondary metrics
+
+Less reliable metrics. May be of interest, but not used to determine the overall result above.
+Metrics marked with * can be very noisy.
+"#
+    )
+    .unwrap();
     write_combined_metrics_table(&secondary, commit, &mut metrics_result);
 
     if collapse {

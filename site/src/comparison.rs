@@ -920,11 +920,11 @@ pub fn write_combined_metrics_table(
             let min = summary
                 .most_negative_change()
                 .map(|v| format!("{:.1}%", rel_change(v)))
-                .unwrap_or_else(|| String::new());
+                .unwrap_or_else(String::new);
             let max = summary
                 .most_negative_change()
                 .map(|v| format!("{:.1}%", rel_change(v)))
-                .unwrap_or_else(|| String::new());
+                .unwrap_or_else(String::new);
 
             let mean = summary.arithmetic_mean_of_changes();
             let mark = if mean <= 0.0 { "✅" } else { "❌" };
