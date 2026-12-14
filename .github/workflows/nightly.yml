@@ -12,7 +12,7 @@ jobs:
     name: Publish release
     runs-on: ubuntu-22.04
     permissions:
-      contents: write
+      contents: write # Required by `gh release` to delete and create releases.
     steps:
       - name: Set version
         run: |
@@ -50,20 +50,21 @@ jobs:
       - name: Prepare archive
         id: archive
         run: |
-          export ARCHIVE_NAME=rustc-perf-${{ env.RUSTC_PERF_VERSION }}-linux-x64.tar.gz
+          export ARCHIVE_NAME=rustc-perf-${RUSTC_PERF_VERSION}-linux-x64.tar.gz
           cp target/release/site rustc-perf-site
           tar -czvf $ARCHIVE_NAME rustc-perf-site
           echo "ARCHIVE_NAME=${ARCHIVE_NAME}" >> $GITHUB_ENV
 
       - name: Create release
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1.21.0
-        with:
-          body: Nightly release of `rustc-perf` (commit `${{ github.sha }}`, date ${{ env.RUSTC_PERF_VERSION }})
-          token: ${{ secrets.GITHUB_TOKEN }}
-          allowUpdates: true
-          name: Nightly ${{ env.RUSTC_PERF_VERSION }}
-          prerelease: true
-          tag: nightly
-          commit: ${{ github.sha }}
-          artifacts: ${{ env.ARCHIVE_NAME }}
-          removeArtifacts: true
+        run: |
+          gh release delete "${TAG}" --yes --cleanup-tag
+          gh release create "${TAG}" -t "${NAME}" --prerelease="${PRERELEASE}" \
+          --target "${COMMIT}" -n "${BODY}" "${ARTIFACTS}"
+        env:
+          BODY: Nightly release of `rustc-perf` (commit `${{ github.sha }}`, date ${{ env.RUSTC_PERF_VERSION }})
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NAME: Nightly ${{ env.RUSTC_PERF_VERSION }}
+          PRERELEASE: true
+          TAG: nightly
+          COMMIT: ${{ github.sha }}
+          ARTIFACTS: ${{ env.ARCHIVE_NAME }}
