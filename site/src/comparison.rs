@@ -922,7 +922,7 @@ pub fn write_combined_metrics_table(
                 .map(|v| format!("{:.1}%", rel_change(v)))
                 .unwrap_or_else(String::new);
             let max = summary
-                .most_negative_change()
+                .most_positive_change()
                 .map(|v| format!("{:.1}%", rel_change(v)))
                 .unwrap_or_else(String::new);
 
@@ -1995,11 +1995,11 @@ mod tests {
         ]), @"
         | Metric | Mean | Min | Max | Count |
         |:-------|-----:|----:|----:|------:|
-        | [cycles](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cycles) | ✅ -14.9% | -20.0% | -20.0% | 2 |
-        | [wall-time](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=wall-time) | ❌ 19.1% | 14.6% | 14.6% | 3 |
+        | [cycles](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cycles) | ✅ -14.9% | -20.0% | -9.8% | 2 |
+        | [wall-time](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=wall-time) | ❌ 19.1% | 14.6% | 28.0% | 3 |
         | [size:linked_artifact](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:linked_artifact) |  | | | 0 |
         | [size:crate_metadata](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:crate_metadata) |  | | | 0 |
-        | [cache-misses](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cache-misses) | ✅ -20.5% | -57.1% | -57.1% | 3 |
+        | [cache-misses](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cache-misses) | ✅ -20.5% | -57.1% | 14.6% | 3 |
         ");
     }
 
