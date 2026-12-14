@@ -312,8 +312,7 @@ pub async fn metrics_result(
     let mut secondary = vec![];
     for (name, metric) in secondary_metrics {
         let comparison =
-            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::WallTime)
-                .await?;
+            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, metric).await?;
         // Combine primary and secondary results together, for now
         let summary = ArtifactComparisonSummary::summarize(
             comparison
