@@ -1,6 +1,6 @@
 use crate::comparison::{
     ArtifactComparison, ArtifactComparisonSummary, Direction, deserves_attention_icount,
-    write_summary_table,
+    write_combined_metrics_table, write_summary_table,
 };
 use crate::load::SiteCtxt;
 
@@ -81,7 +81,7 @@ pub async fn post_comparison_comment(
     Ok(())
 }
 
-fn make_comparison_url(commit: &QueuedCommit, stat: Metric) -> String {
+pub fn make_comparison_url(commit: &QueuedCommit, stat: Metric) -> String {
     format!(
         "https://perf.rust-lang.org/compare.html?start={}&end={}&stat={}",
         commit.parent_sha,
@@ -122,12 +122,6 @@ enum PerfRunSource {
     TryBuild,
     // A try build on a PR as part of a `@rust-timer triage` command
     TriageBuild(TriageBuild),
-}
-
-// Should the metric be shown by default in the summary?
-enum DefaultMetricVisibility {
-    Shown,
-    Hidden,
 }
 
 async fn summarize_run(
@@ -280,68 +274,69 @@ pub async fn metrics_result(
 ) -> Result<String, String> {
     let benchmark_map = ctxt.get_benchmark_category_map().await;
     let mut metrics_result = String::new();
-    let metrics = vec![
-        (
-            "Instruction count",
-            Metric::InstructionsUser,
-            DefaultMetricVisibility::Shown,
-            calculate_metric_comparison(
-                ctxt,
-                &commit.parent_sha,
-                &commit.sha,
-                Metric::InstructionsUser,
-            )
-            .await?,
-        ),
-        (
-            "Max RSS (memory usage)",
-            Metric::MaxRSS,
-            DefaultMetricVisibility::Hidden,
-            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::MaxRSS)
-                .await?,
-        ),
-        (
-            "Cycles",
-            Metric::CyclesUser,
-            DefaultMetricVisibility::Hidden,
-            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::CyclesUser)
-                .await?,
-        ),
-        (
-            "Binary size",
-            Metric::LinkedArtifactSize,
-            DefaultMetricVisibility::Hidden,
-            calculate_metric_comparison(
-                ctxt,
-                &commit.parent_sha,
-                &commit.sha,
-                Metric::LinkedArtifactSize,
-            )
-            .await?,
-        ),
+
+    let icounts = calculate_metric_comparison(
+        ctxt,
+        &commit.parent_sha,
+        &commit.sha,
+        Metric::InstructionsUser,
+    )
+    .await?;
+    let secondary_metrics = vec![
+        ("Max RSS (memory usage)", Metric::MaxRSS),
+        ("Cycles*", Metric::CyclesUser),
+        ("Wall time*", Metric::WallTime),
+        ("Binary size", Metric::LinkedArtifactSize),
+        ("Metadata size", Metric::CrateMetadataSize),
     ];
 
-    let instructions_irrelevant = metrics[0]
-        .3
+    let instructions_irrelevant = icounts
         .compile_comparisons
         .iter()
         .all(|c| !c.comparison.is_relevant());
     let collapse = collapse_if_irrelevant && instructions_irrelevant;
     if collapse {
-        write!(metrics_result, "<details>\n<summary>This perf run didn't have relevant results for the `instruction count` metric.</summary>\n\n").unwrap();
+        writeln!(metrics_result, "<details>\n<summary>This perf run didn't have relevant results for the `instruction count` metric.</summary>\n").unwrap();
     }
 
-    for (title, metric, visibility, comparison) in metrics {
-        write!(
-            metrics_result,
-            "\n### [{title}]({})\n",
-            make_comparison_url(commit, metric)
-        )
-        .unwrap();
+    writeln!(
+        metrics_result,
+        "\n### [Instruction count]({})",
+        make_comparison_url(commit, Metric::InstructionsUser)
+    )
+    .unwrap();
 
-        let (primary, secondary) = comparison.summarize_compile_by_category(&benchmark_map);
-        write_metric_summary(primary, secondary, visibility, &mut metrics_result);
+    let (primary, secondary) = icounts.summarize_compile_by_category(&benchmark_map);
+    write_metric_summary(primary, secondary, &mut metrics_result);
+
+    let mut secondary = vec![];
+    for (name, metric) in secondary_metrics {
+        let comparison =
+            calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, Metric::WallTime)
+                .await?;
+        // Combine primary and secondary results together, for now
+        let summary = ArtifactComparisonSummary::summarize(
+            comparison
+                .compile_comparisons
+                .clone()
+                .into_iter()
+                .map(|comparison| comparison.comparison)
+                .collect(),
+        );
+        secondary.push((name, metric, summary))
     }
+
+    writeln!(
+        metrics_result,
+        r#"
+### Other metrics
+
+Less reliable metrics. May be of interest, but not used to determine the overall result above.
+Metrics marked with * can be very noisy.
+"#
+    )
+    .unwrap();
+    write_combined_metrics_table(&secondary, commit, &mut metrics_result);
 
     if collapse {
         writeln!(metrics_result, "</details>").unwrap();
@@ -384,48 +379,16 @@ fn summarize_bootstrap(comparison: &ArtifactComparison) -> String {
 fn write_metric_summary(
     primary: ArtifactComparisonSummary,
     secondary: ArtifactComparisonSummary,
-    visibility: DefaultMetricVisibility,
     message: &mut String,
 ) {
     if !primary.is_relevant() && !secondary.is_relevant() {
         message.push_str("This perf run didn't have relevant results for this metric.\n");
     } else {
-        match visibility {
-            DefaultMetricVisibility::Shown => {
-                message.push_str(
-                    "Our most reliable metric. Used to determine the overall result above. \
+        message.push_str(
+            "Our most reliable metric. Used to determine the overall result above. \
                 However, even this metric can be noisy.\n\n",
-                );
-                write_summary_table(&primary, &secondary, false, message);
-            }
-            DefaultMetricVisibility::Hidden => {
-                let format_summary =
-                    |buffer: &mut Vec<String>, label: &str, summary: &ArtifactComparisonSummary| {
-                        if summary.is_relevant() {
-                            buffer.push(format!(
-                                "{label} {:.1}%",
-                                summary.arithmetic_mean_of_changes()
-                            ));
-                        }
-                    };
-
-                // At this point, we know that at least one of primary or secondary are relevant
-                let mut results = vec![];
-                format_summary(&mut results, "primary", &primary);
-                format_summary(&mut results, "secondary", &secondary);
-
-                let summary = format!("Results ({})", results.join(", "));
-
-                // `<details>` means it is hidden, requiring a click to reveal.
-                message.push_str(&format!("<details>\n<summary>{summary}</summary>\n\n"));
-                message.push_str(
-                    "A less reliable metric. May be of interest, but not \
-                used to determine the overall result above.\n\n",
-                );
-                write_summary_table(&primary, &secondary, false, message);
-                message.push_str("</details>\n");
-            }
-        }
+        );
+        write_summary_table(&primary, &secondary, false, message);
     }
 }
 
