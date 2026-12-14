@@ -283,7 +283,7 @@ pub async fn metrics_result(
     )
     .await?;
     let secondary_metrics = vec![
-        ("Max RSS (memory usage)", Metric::MaxRSS),
+        ("Max RSS (memory usage)*", Metric::MaxRSS),
         ("Cycles*", Metric::CyclesUser),
         ("Wall time*", Metric::WallTime),
         ("Binary size", Metric::LinkedArtifactSize),
