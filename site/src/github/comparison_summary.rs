@@ -329,7 +329,7 @@ pub async fn metrics_result(
     writeln!(
         metrics_result,
         r#"
-### Secondary metrics
+### Other metrics
 
 Less reliable metrics. May be of interest, but not used to determine the overall result above.
 Metrics marked with * can be very noisy.
