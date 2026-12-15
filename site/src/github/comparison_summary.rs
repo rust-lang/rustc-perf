@@ -282,13 +282,6 @@ pub async fn metrics_result(
         Metric::InstructionsUser,
     )
     .await?;
-    let secondary_metrics = vec![
-        ("Max RSS (memory usage)*", Metric::MaxRSS),
-        ("Cycles*", Metric::CyclesUser),
-        ("Wall time*", Metric::WallTime),
-        ("Binary size", Metric::LinkedArtifactSize),
-        ("Metadata size", Metric::CrateMetadataSize),
-    ];
 
     let instructions_irrelevant = icounts
         .compile_comparisons
@@ -309,8 +302,15 @@ pub async fn metrics_result(
     let (primary, secondary) = icounts.summarize_compile_by_category(&benchmark_map);
     write_metric_summary(primary, secondary, &mut metrics_result);
 
-    let mut secondary = vec![];
-    for (name, metric) in secondary_metrics {
+    let other_metrics_items = vec![
+        ("Max RSS (memory usage)*", Metric::MaxRSS),
+        ("Cycles*", Metric::CyclesUser),
+        ("Wall time*", Metric::WallTime),
+        ("Binary size", Metric::LinkedArtifactSize),
+        ("Metadata size", Metric::CrateMetadataSize),
+    ];
+    let mut other_metrics = vec![];
+    for (name, metric) in other_metrics_items {
         let comparison =
             calculate_metric_comparison(ctxt, &commit.parent_sha, &commit.sha, metric).await?;
         // Combine primary and secondary results together, for now
@@ -322,7 +322,7 @@ pub async fn metrics_result(
                 .map(|comparison| comparison.comparison)
                 .collect(),
         );
-        secondary.push((name, metric, summary))
+        other_metrics.push((name, metric, summary));
     }
 
     writeln!(
@@ -335,7 +335,7 @@ Metrics marked with * can be very noisy.
 "#
     )
     .unwrap();
-    write_combined_metrics_table(&secondary, commit, &mut metrics_result);
+    write_combined_metrics_table(&other_metrics, commit, &mut metrics_result);
 
     if collapse {
         writeln!(metrics_result, "</details>").unwrap();
