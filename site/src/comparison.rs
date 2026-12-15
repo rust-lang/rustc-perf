@@ -18,7 +18,7 @@ use serde::Serialize;
 use crate::api::comparison::CompileBenchmarkMetadata;
 use crate::benchmark_metadata::get_compile_benchmarks_metadata;
 use crate::github::client::{Client, GraphQLClient, PullRequest};
-use crate::github::comparison_summary::make_comparison_url;
+use crate::github::comparison_summary::{BenchmarkKind, make_comparison_url};
 use crate::github::github_api_url;
 use crate::github::triage::find_and_parse_unrolled_build_comment;
 use crate::server::comparison::StatComparison;
@@ -902,18 +902,18 @@ pub fn write_summary_table(
 
 /// Write a table that will combine several metrics together, one per row.
 pub fn write_combined_metrics_table(
-    metrics: &[(&str, Metric, ArtifactComparisonSummary)],
+    metrics: &[(&str, Metric, BenchmarkKind, ArtifactComparisonSummary)],
     commit: &QueuedCommit,
     message: &mut String,
 ) {
     writeln!(message, "| Metric | Mean | Min | Max | Count |").unwrap();
     writeln!(message, "|:-------|-----:|----:|----:|------:|").unwrap();
 
-    for (name, metric, summary) in metrics {
+    for (name, metric, kind, summary) in metrics {
         write!(
             message,
             "| [{name}]({}) | ",
-            make_comparison_url(commit, *metric)
+            make_comparison_url(commit, *metric, *kind)
         )
         .unwrap();
 
@@ -1998,11 +1998,11 @@ mod tests {
         ]), @"
         | Metric | Mean | Min | Max | Count |
         |:-------|-----:|----:|----:|------:|
-        | [cycles](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cycles) | ✅ -14.9% | -20.0% | -9.8% | 2 |
-        | [wall-time](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=wall-time) | ❌ 19.1% | 14.6% | 28.0% | 3 |
-        | [size:linked_artifact](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:linked_artifact) |  | | | 0 |
-        | [size:crate_metadata](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:crate_metadata) |  | | | 0 |
-        | [cache-misses](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cache-misses) | ✅ -20.5% | -57.1% | 14.6% | 3 |
+        | [cycles](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cycles&tab=compile) | ✅ -14.9% | -20.0% | -9.8% | 2 |
+        | [wall-time](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=wall-time&tab=compile) | ❌ 19.1% | 14.6% | 28.0% | 3 |
+        | [size:linked_artifact](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:linked_artifact&tab=compile) |  | | | 0 |
+        | [size:crate_metadata](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=size:crate_metadata&tab=compile) |  | | | 0 |
+        | [cache-misses](https://perf.rust-lang.org/compare.html?start=&end=commit-sha&stat=cache-misses&tab=compile) | ✅ -20.5% | -57.1% | 14.6% | 3 |
         ");
     }
 
@@ -2072,6 +2072,7 @@ mod tests {
                 (
                     metric.as_str(),
                     metric,
+                    BenchmarkKind::Compile,
                     ArtifactComparisonSummary::summarize(comparisons),
                 )
             })

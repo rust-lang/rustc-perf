@@ -81,12 +81,28 @@ pub async fn post_comparison_comment(
     Ok(())
 }
 
-pub fn make_comparison_url(commit: &QueuedCommit, stat: Metric) -> String {
+#[derive(Copy, Clone)]
+pub enum BenchmarkKind {
+    Compile,
+    Runtime,
+}
+
+impl BenchmarkKind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BenchmarkKind::Compile => "compile",
+            BenchmarkKind::Runtime => "runtime",
+        }
+    }
+}
+
+pub fn make_comparison_url(commit: &QueuedCommit, stat: Metric, kind: BenchmarkKind) -> String {
     format!(
-        "https://perf.rust-lang.org/compare.html?start={}&end={}&stat={}",
+        "https://perf.rust-lang.org/compare.html?start={}&end={}&stat={}&tab={}",
         commit.parent_sha,
         commit.sha,
-        stat.as_str()
+        stat.as_str(),
+        kind.as_str(),
     )
 }
 
@@ -145,7 +161,8 @@ async fn summarize_run(
         &mut message,
         "Finished benchmarking commit ({sha}): [comparison URL]({comparison_url}).\n\n",
         sha = commit.sha,
-        comparison_url = make_comparison_url(&commit, Metric::InstructionsUser)
+        comparison_url =
+            make_comparison_url(&commit, Metric::InstructionsUser, BenchmarkKind::Compile)
     )
     .unwrap();
 
@@ -295,11 +312,13 @@ pub async fn metrics_result(
     writeln!(
         metrics_result,
         "\n### [Instruction count]({})",
-        make_comparison_url(commit, Metric::InstructionsUser)
+        make_comparison_url(commit, Metric::InstructionsUser, BenchmarkKind::Compile)
     )
     .unwrap();
 
-    let (primary, secondary) = icounts.summarize_compile_by_category(&benchmark_map);
+    let (primary, secondary) = icounts
+        .clone()
+        .summarize_compile_by_category(&benchmark_map);
     write_metric_summary(primary, secondary, &mut metrics_result);
 
     let other_metrics_items = vec![
@@ -322,8 +341,20 @@ pub async fn metrics_result(
                 .map(|comparison| comparison.comparison)
                 .collect(),
         );
-        other_metrics.push((name, metric, summary));
+        other_metrics.push((name, metric, BenchmarkKind::Compile, summary));
     }
+    other_metrics.push((
+        "Runtime instructions",
+        Metric::InstructionsUser,
+        BenchmarkKind::Runtime,
+        ArtifactComparisonSummary::summarize(
+            icounts
+                .runtime_comparisons
+                .into_iter()
+                .map(|r| r.comparison)
+                .collect(),
+        ),
+    ));
 
     writeln!(
         metrics_result,
