@@ -274,6 +274,7 @@ impl Benchmark {
         profiles: &[Profile],
         scenarios: &[Scenario],
         backends: &[CodegenBackend],
+        is_job_queue: bool,
         toolchain: &Toolchain,
         iterations: Option<usize>,
         targets: &[Target],
@@ -284,6 +285,7 @@ impl Benchmark {
             profiles,
             scenarios,
             backends,
+            is_job_queue,
             toolchain,
             targets,
             frontend_threads_counts,
@@ -299,6 +301,7 @@ impl Benchmark {
         profiles: &[Profile],
         scenarios: &[Scenario],
         backends: &[CodegenBackend],
+        is_job_queue: bool,
         toolchain: &Toolchain,
         targets: &[Target],
         frontend_threads_counts: &[FrontendThreads],
@@ -349,6 +352,7 @@ impl Benchmark {
                                 profile,
                                 backend,
                                 target,
+                                is_job_queue,
                                 already_computed,
                             )
                         });
@@ -552,11 +556,47 @@ impl Benchmark {
                         .await?;
                     }
 
-                    // Rustdoc does not support incremental compilation
-                    if !profile.is_doc() {
-                        // An incremental build from scratch (slowest incremental case).
-                        // This is required for any subsequent incremental builds.
-                        if scenarios.iter().any(|s| s.is_incr()) {
+                    // An incremental build from scratch (slowest incremental case).
+                    // This is required for any subsequent incremental builds.
+                    if scenarios.iter().any(|s| s.is_incr()) {
+                        self.mk_cargo_process(
+                            toolchain,
+                            cwd,
+                            profile,
+                            backend,
+                            target,
+                            frontend_threads,
+                        )
+                        .incremental(true)
+                        .processor(processor, Scenario::IncrFull, "IncrFull", None)
+                        .run_rustc(true)
+                        .await?;
+                    }
+
+                    // An incremental build with no changes (fastest incremental case).
+                    if scenarios.contains(&Scenario::IncrUnchanged) {
+                        self.mk_cargo_process(
+                            toolchain,
+                            cwd,
+                            profile,
+                            backend,
+                            target,
+                            frontend_threads,
+                        )
+                        .incremental(true)
+                        .processor(processor, Scenario::IncrUnchanged, "IncrUnchanged", None)
+                        .run_rustc(true)
+                        .await?;
+                    }
+
+                    if scenarios.contains(&Scenario::IncrPatched) {
+                        for (i, patch) in self.patches.iter().enumerate() {
+                            log::debug!("applying patch {}", patch.name);
+                            patch.apply(cwd).map_err(|s| anyhow::anyhow!("{}", s))?;
+
+                            // An incremental build with some changes (realistic
+                            // incremental case).
+                            let scenario_str = format!("IncrPatched{i}");
                             self.mk_cargo_process(
                                 toolchain,
                                 cwd,
@@ -566,53 +606,9 @@ impl Benchmark {
                                 frontend_threads,
                             )
                             .incremental(true)
-                            .processor(processor, Scenario::IncrFull, "IncrFull", None)
+                            .processor(processor, Scenario::IncrPatched, &scenario_str, Some(patch))
                             .run_rustc(true)
                             .await?;
-                        }
-
-                        // An incremental build with no changes (fastest incremental case).
-                        if scenarios.contains(&Scenario::IncrUnchanged) {
-                            self.mk_cargo_process(
-                                toolchain,
-                                cwd,
-                                profile,
-                                backend,
-                                target,
-                                frontend_threads,
-                            )
-                            .incremental(true)
-                            .processor(processor, Scenario::IncrUnchanged, "IncrUnchanged", None)
-                            .run_rustc(true)
-                            .await?;
-                        }
-
-                        if scenarios.contains(&Scenario::IncrPatched) {
-                            for (i, patch) in self.patches.iter().enumerate() {
-                                log::debug!("applying patch {}", patch.name);
-                                patch.apply(cwd).map_err(|s| anyhow::anyhow!("{}", s))?;
-
-                                // An incremental build with some changes (realistic
-                                // incremental case).
-                                let scenario_str = format!("IncrPatched{i}");
-                                self.mk_cargo_process(
-                                    toolchain,
-                                    cwd,
-                                    profile,
-                                    backend,
-                                    target,
-                                    frontend_threads,
-                                )
-                                .incremental(true)
-                                .processor(
-                                    processor,
-                                    Scenario::IncrPatched,
-                                    &scenario_str,
-                                    Some(patch),
-                                )
-                                .run_rustc(true)
-                                .await?;
-                            }
                         }
                     }
                     timing_dirs.push(timing_dir);
@@ -635,6 +631,7 @@ impl Benchmark {
     }
 
     /// Return true if the given `scenario` should be computed.
+    #[expect(clippy::too_many_arguments)]
     fn should_run_scenario(
         &self,
         scenario: &Scenario,
@@ -642,10 +639,13 @@ impl Benchmark {
         profile: &Profile,
         backend: &CodegenBackend,
         target: &Target,
+        is_job_queue: bool,
         already_computed: &hashbrown::HashSet<CompileTestCase>,
     ) -> bool {
-        // Keep this in sync with the logic in `Benchmark::measure`.
         if scenario.is_incr() && profile.is_doc() {
+            return false;
+        }
+        if is_job_queue && *profile == Profile::Opt && scenario.is_incr() {
             return false;
         }
 

@@ -161,6 +161,10 @@ struct CompileBenchmarkConfig {
     frontend_threads_config: FrontendThreadsConfig,
     prepare_jobs: usize,
     benchmark_jobs: usize,
+    /// This flag is enabled if this compile benchmark was created from the job queue
+    /// The behaviour this has:
+    /// - Don't benchmark the `Incr*` scenarios on `Profile::Opt`
+    is_job_queue: bool,
 }
 
 struct RuntimeBenchmarkConfig {
@@ -303,6 +307,7 @@ fn profile_compile(
                 profiles,
                 scenarios,
                 backends,
+                false,
                 toolchain,
                 Some(1),
                 targets,
@@ -1156,6 +1161,7 @@ fn main_result() -> anyhow::Result<i32> {
                 frontend_threads_config,
                 prepare_jobs: opts.prepare_jobs,
                 benchmark_jobs: opts.benchmark_jobs,
+                is_job_queue: false,
             };
 
             rt.block_on(run_benchmarks(
@@ -1866,6 +1872,7 @@ async fn create_benchmark_configs(
             frontend_threads_config: FrontendThreadsConfig::FromBenchmark,
             prepare_jobs: PREPARE_JOBS_JOB_QUEUE,
             benchmark_jobs: BENCHMARK_JOBS_JOB_QUEUE,
+            is_job_queue: true,
         })
     } else {
         None
@@ -2357,6 +2364,7 @@ async fn bench_published_artifact(
             frontend_threads_config,
             prepare_jobs: PREPARE_JOBS_JOB_QUEUE,
             benchmark_jobs: BENCHMARK_JOBS_JOB_QUEUE,
+            is_job_queue: false,
         }),
         Some(RuntimeBenchmarkConfig::new(
             runtime_suite,
@@ -2470,6 +2478,7 @@ async fn bench_compile(
                 &config.profiles,
                 &config.scenarios,
                 &config.backends,
+                config.is_job_queue,
                 &shared.toolchain,
                 &config.targets,
                 &frontend_threads,
