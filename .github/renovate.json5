@@ -8,6 +8,8 @@
     "collector/compile-benchmarks/**",
     "collector/runtime-benchmarks/**",
   ],
+  // Only rebase PRs when they have merge conflicts
+  "rebaseWhen": "conflicted",
   "lockFileMaintenance": {
     "extends": ["schedule:monthly"]
   },
