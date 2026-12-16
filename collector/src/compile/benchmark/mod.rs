@@ -274,6 +274,7 @@ impl Benchmark {
         profiles: &[Profile],
         scenarios: &[Scenario],
         backends: &[CodegenBackend],
+        is_job_queue: bool,
         toolchain: &Toolchain,
         iterations: Option<usize>,
         targets: &[Target],
@@ -284,6 +285,7 @@ impl Benchmark {
             profiles,
             scenarios,
             backends,
+            is_job_queue,
             toolchain,
             targets,
             frontend_threads_counts,
@@ -299,6 +301,7 @@ impl Benchmark {
         profiles: &[Profile],
         scenarios: &[Scenario],
         backends: &[CodegenBackend],
+        is_job_queue: bool,
         toolchain: &Toolchain,
         targets: &[Target],
         frontend_threads_counts: &[FrontendThreads],
@@ -349,6 +352,7 @@ impl Benchmark {
                                 profile,
                                 backend,
                                 target,
+                                is_job_queue,
                                 already_computed,
                             )
                         });
@@ -635,6 +639,7 @@ impl Benchmark {
     }
 
     /// Return true if the given `scenario` should be computed.
+    #[expect(clippy::too_many_arguments)]
     fn should_run_scenario(
         &self,
         scenario: &Scenario,
@@ -642,10 +647,14 @@ impl Benchmark {
         profile: &Profile,
         backend: &CodegenBackend,
         target: &Target,
+        is_job_queue: bool,
         already_computed: &hashbrown::HashSet<CompileTestCase>,
     ) -> bool {
         // Keep this in sync with the logic in `Benchmark::measure`.
         if scenario.is_incr() && profile.is_doc() {
+            return false;
+        }
+        if is_job_queue && *profile == Profile::Opt && scenario.is_incr() {
             return false;
         }
 
