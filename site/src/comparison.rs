@@ -141,7 +141,7 @@ async fn find_comparisons(
 
         // If we already know this is the last iteration, we can stop
         if comparison.b.artifact == end_artifact {
-            break before;
+            break next;
         }
 
         // Decide whether to keep doing comparisons or not
@@ -153,7 +153,7 @@ async fn find_comparisons(
                 next = n;
             }
             // There is no next commit so we stop.
-            None => break before,
+            None => break next,
         }
     };
     Ok((end, comparisons))
