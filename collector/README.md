@@ -91,9 +91,9 @@ The following arguments are mandatory.
   should choose consistently. Alternatively, you can also specify other ways to get
   a rustc toolchain:
   - `+<sha>`: A `rust-lang/rust` commit SHA (e.g. `+f7bb8e3677ba4277914e85a3060e5d69151aed44`).
-    The commit SHA of the toolchain does not need to be in the `rustc` default branch, it can be
-    also the result of a `try` CI run. The toolchain will be downloadeded using [`rustup-toolchain-install-master`](https://github.com/kennytm/rustup-toolchain-install-master),
-    so you must have it installed for this to work.
+    The commit can also come from a `try` CI run. Install
+    [`rustup-toolchain-install-master`](https://github.com/kennytm/rustup-toolchain-install-master)
+    so the collector can download the toolchain, including Cargo.
   - `+clippy:<sha>`: A `rust-lang/rust-clippy` commit SHA, which will be downloaded from Clippy's
     CI. It has to correspond to a try build commit.
   - `+<toolchain>`: A rustup toolchain name (e.g. `nightly`). The toolchain will be downloaded by
@@ -114,11 +114,10 @@ The following options alter the behaviour of the `bench_local` subcommand.
   example, `--profiles` and `--scenarios` don't affect it, and the given `ID`
   is used as the `rust-lang/rust` ref (falling back to `HEAD` if the `ID` is
   not a valid ref). It is for advanced and CI use only. This option enables it.
-- `--cargo <CARGO>`: a path (relative or absolute) to a Cargo executable that
-  will be used to build the benchmarks. By default, the nightly Cargo installed
-  by `rustup` will be used. This is usually fine, though in rare cases it may
-  cause local results to not exactly match production results, because Cargo
-  sometimes begins passing (or stops passing) various flags to rustc.
+- `--cargo <CARGO>`: a path (relative or absolute) to the Cargo executable used
+  to build the benchmarks. By default, the collector uses the Cargo executable
+  next to `rustc`. If the toolchain has no Cargo, it falls back to nightly
+  Cargo from `rustup`.
 - `--cargo-config <CONFIG>`: a Cargo configuration value or a path to a Cargo
   configuration file. This flag can be specified multiple times, and will be
   passed to the Cargo executable as the value of the flag
