@@ -351,7 +351,7 @@ The mandatory `<PROFILER>` argument must be one of the following.
     That file can be loaded with `samply load`.
 - `cachegrind`: Profile with
   [Cachegrind](http://valgrind.org/docs/manual/cg-manual.html), a tracing
-  profiler. Requires Valgrind 3.15 or later.
+  profiler. Requires Valgrind 3.21 or later.
   - **Purpose**. Cachegrind provides global, per-function, and per-source-line
     instruction counts. This fine-grained information can be extremely useful.
     Cachegrind's results are almost deterministic, which eases comparisons
@@ -363,10 +363,10 @@ The mandatory `<PROFILER>` argument must be one of the following.
     need.
   - **Output**. Raw output is written to files with a `cgout` prefix.
     Human-readable text output is written to files with a `cgann` prefix.
-  - **Diffs**. The `cg_diff` command can be used to diff two different raw
-    output files, which is very useful for comparing profiles produce by two
-    different versions of rustc. If those two versions are in different
-    directories (such as `rust0` and `rust1`), use a flag like
+  - **Diffs**. The `cg_annotate --diff` command can be used to diff two
+    different raw output files, which is very useful for comparing profiles
+    produced by two different versions of rustc. If those two versions are in
+    different directories (such as `rust0` and `rust1`), use a flag like
     `--mod-filename='s/rust[01]/rustN/g'` to eliminate path differences.
 - `callgrind`: Profile with
     [Callgrind](http://valgrind.org/docs/manual/cl-manual.html), a tracing
