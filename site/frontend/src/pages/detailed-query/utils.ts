@@ -32,6 +32,7 @@ export interface ProfileElementDelta {
   self_time: number;
   invocation_count: number;
   number_of_cache_hits: number;
+  blocked_time: number;
   incremental_load_time: number;
 }
 
@@ -262,6 +263,8 @@ export interface TableRowData {
   timePercent: {value: number; formatted: string; title: string};
   timeSeconds: number;
   timeDelta: DeltaData | null;
+  blockedTime: number;
+  blockedTimeDelta: DeltaData | null;
   executions: number;
   executionsDelta: DeltaData | null;
   cacheHits: number;
@@ -317,6 +320,14 @@ function createRowData(
       ? createDelta(
           toSeconds(value.self_time),
           toSeconds(delta.self_time),
+          false
+        )
+      : null,
+    blockedTime: toSeconds(value.blocked_time),
+    blockedTimeDelta: delta
+      ? createDelta(
+          toSeconds(value.blocked_time),
+          toSeconds(delta.blocked_time),
           false
         )
       : null,
