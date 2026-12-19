@@ -50,8 +50,12 @@ pub async fn handle_triage(
     let metric = body.metric.unwrap_or(Metric::InstructionsUser);
     let benchmark_map = ctxt.get_benchmark_category_map().await;
     let rest_client = Client::from_ctxt(ctxt, github_api_url(ctxt));
-    let (end, artifact_comparisons) =
-        find_comparisons(&start, &end, metric, master_commits, ctxt).await?;
+    let artifact_comparisons = find_comparisons(&start, &end, metric, master_commits, ctxt).await?;
+
+    let end = artifact_comparisons
+        .last()
+        .map(|comparison| artifact_bound(&comparison.b.artifact))
+        .unwrap_or_else(|| start.clone());
 
     // Populate report from comparisons
     let (report, num_comparisons) = populate_report_from_comparisons(
@@ -97,7 +101,7 @@ async fn find_comparisons(
     metric: Metric,
     master_commits: &[MasterCommit],
     ctxt: &SiteCtxt,
-) -> api::ServerResult<(Bound, Vec<(Bound, ArtifactComparison)>)> {
+) -> api::ServerResult<Vec<ArtifactComparison>> {
     let start_artifact = ctxt
         .artifact_id_for_bound(start.clone(), true)
         .ok_or(format!("could not find start commit for bound {start:?}"))?;
@@ -114,7 +118,7 @@ async fn find_comparisons(
         .map(|c| Bound::Commit(c.sha.clone()))
         .ok_or(format!("no next commit for {start_artifact:?}"))?;
     let mut before = start.clone();
-    let end = loop {
+    loop {
         // For triage, we will only show x64 for now
         let comparison = match compare_given_commits(
             before.clone(),
@@ -133,15 +137,15 @@ async fn find_comparisons(
                     "No data found for end bound {:?}. Ending comparison...",
                     next
                 );
-                break before;
+                break;
             }
         };
 
-        comparisons.push((before.clone(), comparison.clone()));
+        comparisons.push(comparison.clone());
 
         // If we already know this is the last iteration, we can stop
         if comparison.b.artifact == end_artifact {
-            break before;
+            break;
         }
 
         // Decide whether to keep doing comparisons or not
@@ -153,14 +157,14 @@ async fn find_comparisons(
                 next = n;
             }
             // There is no next commit so we stop.
-            None => break before,
+            None => break,
         }
-    };
-    Ok((end, comparisons))
+    }
+    Ok(comparisons)
 }
 
 async fn populate_report_from_comparisons(
-    comparisons: Vec<(Bound, ArtifactComparison)>,
+    comparisons: Vec<ArtifactComparison>,
     metric: Metric,
     rest_client: &Client,
     master_commits: &[MasterCommit],
@@ -170,26 +174,24 @@ async fn populate_report_from_comparisons(
     let graphql_client = GraphQLClient::from_ctxt(ctxt);
 
     // Run the report population in parallel, as otherwise we hit the 60 second gateway timeout for large reports
-    let mut stream =
-        futures::stream::iter(comparisons.into_iter().map(|(before, comparison)| async {
-            let mut report = HashMap::new();
-            let mut num_comparisons = 0;
-            populate_report_from_comparison(
-                before,
-                comparison,
-                metric,
-                rest_client,
-                &graphql_client,
-                master_commits,
-                benchmark_map,
-                &mut report,
-                &mut num_comparisons,
-                ctxt,
-            )
-            .await?;
-            Result::<_, String>::Ok((report, num_comparisons))
-        }))
-        .buffered(10);
+    let mut stream = futures::stream::iter(comparisons.into_iter().map(|comparison| async {
+        let mut report = HashMap::new();
+        let mut num_comparisons = 0;
+        populate_report_from_comparison(
+            comparison,
+            metric,
+            rest_client,
+            &graphql_client,
+            master_commits,
+            benchmark_map,
+            &mut report,
+            &mut num_comparisons,
+            ctxt,
+        )
+        .await?;
+        Result::<_, String>::Ok((report, num_comparisons))
+    }))
+    .buffered(10);
 
     let mut num_comparisons = 0;
     let mut report: HashMap<Direction, Vec<String>> = HashMap::new();
@@ -205,7 +207,6 @@ async fn populate_report_from_comparisons(
 
 #[expect(clippy::too_many_arguments)]
 async fn populate_report_from_comparison(
-    before: Bound,
     comparison: ArtifactComparison,
     metric: Metric,
     rest_client: &Client,
@@ -227,7 +228,7 @@ async fn populate_report_from_comparison(
             rest_client,
             graphql_client,
             pr,
-            &before,
+            &artifact_bound(&comparison.a.artifact),
             metric,
             master_commits,
             benchmark_map,
@@ -1773,6 +1774,13 @@ TODO: Nags
         mixed = mixed.join("\n\n"),
         untriaged = untriaged
     )
+}
+
+fn artifact_bound(artifact: &ArtifactId) -> Bound {
+    match artifact {
+        ArtifactId::Commit(c) => Bound::Commit(c.sha.clone()),
+        ArtifactId::Tag(tag) => Bound::Commit(tag.clone()),
+    }
 }
 
 fn compare_link(start: &ArtifactId, end: &ArtifactId) -> String {
