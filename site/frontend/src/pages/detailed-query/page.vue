@@ -20,6 +20,7 @@ const loading = ref(true);
 const data: Ref<SelfProfileResponse | null> = ref(null);
 const selector: Ref<Selector | null> = ref(null);
 const showIncr = ref(true);
+const showBlocked = ref(false);
 const showDelta = ref(true);
 
 type SortDirection = "asc" | "desc";
@@ -51,7 +52,8 @@ const tableData = computed(() => {
     let bSecondary: number | undefined;
 
     // Map column name to data property
-    switch (currentSortColumn.value) {
+    const column = currentSortColumn.value;
+    switch (column) {
       case "label": // Query/Function
         aValue = a.label;
         bValue = b.label;
@@ -63,74 +65,30 @@ const tableData = computed(() => {
         aSecondary = Math.abs(a.timeDelta?.percentage ?? 0);
         bSecondary = Math.abs(b.timeDelta?.percentage ?? 0);
         break;
-      case "executions": // Executions
-        aValue = a.executions;
-        bValue = b.executions;
-        // Use percentage change as secondary sort for equal absolute values
-        aSecondary = Math.abs(a.executionsDelta?.percentage ?? 0);
-        bSecondary = Math.abs(b.executionsDelta?.percentage ?? 0);
+      case "blockedTime":
+      case "executions":
+      case "cacheHits":
+      case "incrementalLoading": {
+        const delta = `${column}Delta` as const;
+        aValue = a[column];
+        bValue = b[column];
+        aSecondary = Math.abs(a[delta]?.percentage ?? 0);
+        bSecondary = Math.abs(b[delta]?.percentage ?? 0);
         break;
-      case "cacheHits": // Hits
-        aValue = a.cacheHits;
-        bValue = b.cacheHits;
-        // Use percentage change as secondary sort for equal absolute values
-        aSecondary = Math.abs(a.cacheHitsDelta?.percentage ?? 0);
-        bSecondary = Math.abs(b.cacheHitsDelta?.percentage ?? 0);
-        break;
-      case "incrementalLoading": // Incremental loading (s)
-        aValue = a.incrementalLoading;
-        bValue = b.incrementalLoading;
-        // Use percentage change as secondary sort for equal absolute values
-        aSecondary =
-          a.incrementalLoadingDelta !== null
-            ? Math.abs(a.incrementalLoadingDelta.percentage)
-            : 0;
-        bSecondary =
-          b.incrementalLoadingDelta !== null
-            ? Math.abs(b.incrementalLoadingDelta.percentage)
-            : 0;
-        break;
+      }
       case "timePercent": // Time (%)
         aValue = a.timePercent.value;
         bValue = b.timePercent.value;
         break;
-      case "timeDelta": // Time delta
-        aValue = a.timeDelta !== null ? a.timeDelta.delta : -Infinity;
-        bValue = b.timeDelta !== null ? b.timeDelta.delta : -Infinity;
-        // Use percentage as secondary sort for equal delta values
-        aSecondary =
-          a.timeDelta !== null ? Math.abs(a.timeDelta.percentage) : 0;
-        bSecondary =
-          b.timeDelta !== null ? Math.abs(b.timeDelta.percentage) : 0;
-        break;
-      case "executionsDelta": // Executions delta
-        aValue =
-          a.executionsDelta !== null ? a.executionsDelta.delta : -Infinity;
-        bValue =
-          b.executionsDelta !== null ? b.executionsDelta.delta : -Infinity;
-        // Use percentage as secondary sort for equal delta values
-        aSecondary = Math.abs(a.executionsDelta?.percentage ?? 0);
-        bSecondary = Math.abs(b.executionsDelta?.percentage ?? 0);
-        break;
-      case "cacheHitsDelta": // Cache hits delta
-        aValue = a.cacheHitsDelta !== null ? a.cacheHitsDelta.delta : -Infinity;
-        bValue = b.cacheHitsDelta !== null ? b.cacheHitsDelta.delta : -Infinity;
-        // Use percentage as secondary sort for equal delta values
-        aSecondary = Math.abs(a.cacheHitsDelta?.percentage ?? 0);
-        bSecondary = Math.abs(b.cacheHitsDelta?.percentage ?? 0);
-        break;
-      case "incrementalLoadingDelta": // Incremental loading delta
-        aValue =
-          a.incrementalLoadingDelta !== null
-            ? a.incrementalLoadingDelta.delta
-            : -Infinity;
-        bValue =
-          b.incrementalLoadingDelta !== null
-            ? b.incrementalLoadingDelta.delta
-            : -Infinity;
-        // Use percentage as secondary sort for equal delta values
-        aSecondary = Math.abs(a.incrementalLoadingDelta?.percentage ?? 0);
-        bSecondary = Math.abs(b.incrementalLoadingDelta?.percentage ?? 0);
+      case "timeDelta":
+      case "blockedTimeDelta":
+      case "executionsDelta":
+      case "cacheHitsDelta":
+      case "incrementalLoadingDelta":
+        aValue = a[column]?.delta ?? -Infinity;
+        bValue = b[column]?.delta ?? -Infinity;
+        aSecondary = Math.abs(a[column]?.percentage ?? 0);
+        bSecondary = Math.abs(b[column]?.percentage ?? 0);
         break;
       default:
         aValue = a.label;
@@ -241,6 +199,10 @@ function populateUIData(responseData: SelfProfileResponse, state: Selector) {
     responseData.base_profile_delta !== undefined &&
     responseData.base_profile_delta !== null;
   showIncr.value = state.scenario.includes("incr-");
+  // Keep the columns visible if only the base profile recorded blocked time.
+  showBlocked.value =
+    responseData.profile.totals.blocked_time > 0 ||
+    (responseData.base_profile_delta?.totals.blocked_time ?? 0) !== 0;
 }
 
 function changeSortParameters(
@@ -415,6 +377,11 @@ loadData();
         'Time (%)' is the percentage of the cpu-clock time spent on this query
         (we do not use wall-time as we want to account for parallelism).
       </p>
+      <p v-if="showBlocked">
+        Blocked time is the sum of the time threads spent waiting for this
+        query. It is included in Time (s). Waits on different threads can
+        overlap.
+      </p>
       <p>Executions do not include cached executions.</p>
 
       <table>
@@ -474,6 +441,25 @@ loadData();
                 >Hits delta</a
               >
             </th>
+            <th v-if="showBlocked" :class="getHeaderClass('blockedTime')">
+              <a
+                href="#"
+                @click.prevent="changeSortParameters('blockedTime', 'desc')"
+                >Blocked (s)</a
+              >
+            </th>
+            <th
+              v-if="showBlocked && showDelta"
+              :class="getHeaderClass('blockedTimeDelta')"
+            >
+              <a
+                href="#"
+                @click.prevent="
+                  changeSortParameters('blockedTimeDelta', 'desc')
+                "
+                >Blocked delta</a
+              >
+            </th>
             <th
               v-if="showIncr"
               :class="getHeaderClass('incrementalLoading')"
@@ -522,6 +508,10 @@ loadData();
             <td>{{ row.cacheHits }}</td>
             <td v-if="showDelta">
               <DeltaComponent :delta="row.cacheHitsDelta" />
+            </td>
+            <td v-if="showBlocked">{{ row.blockedTime.toFixed(3) }}</td>
+            <td v-if="showBlocked && showDelta">
+              <DeltaComponent :delta="row.blockedTimeDelta" />
             </td>
             <td v-if="showIncr">{{ row.incrementalLoading.toFixed(3) }}</td>
             <td v-if="showDelta && showIncr">

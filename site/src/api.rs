@@ -563,6 +563,8 @@ pub mod self_profile {
         pub invocation_count: i32,
         pub number_of_cache_hits: i32,
         // Nanoseconds
+        pub blocked_time: i64,
+        // Nanoseconds
         pub incremental_load_time: i64,
     }
 
