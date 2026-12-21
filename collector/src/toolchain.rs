@@ -739,14 +739,6 @@ impl<'a> ToolchainConfig<'a> {
         self
     }
 
-    fn cargo_for_rustc(&self, rustc: &Path) -> Option<PathBuf> {
-        if let Some(cargo) = self.cargo {
-            return Some(cargo.to_owned());
-        }
-        let cargo = rustc.with_file_name("cargo").with_extension(EXE_EXTENSION);
-        cargo.is_file().then_some(cargo)
-    }
-
     pub fn get_profiles(&self) -> &[Profile] {
         self.profiles
     }
@@ -807,10 +799,19 @@ fn toolchain_from_rustc(
         // No `clippy` provided, but none needed.
         None
     };
-    let cargo = if let Some(cargo) = config.cargo_for_rustc(&rustc) {
+    let cargo = if let Some(cargo) = &config.cargo {
         cargo
             .canonicalize()
             .with_context(|| format!("failed to canonicalize cargo executable {cargo:?}"))?
+    } else if let Some(cargo) = rustc
+        .with_file_name("cargo")
+        .with_extension(EXE_EXTENSION)
+        .canonicalize()
+        .ok()
+        .filter(|p| p.is_file())
+    {
+        debug!("found cargo next to rustc: {cargo:?}");
+        cargo
     } else {
         // Local compiler builds (e.g. stage1) may not include Cargo.
         let output = Command::new("rustup")
@@ -827,9 +828,10 @@ fn toolchain_from_rustc(
         let s = String::from_utf8(output.stdout)
             .context("failed to convert `rustup which cargo --toolchain=nightly` output to utf8")?;
 
-        PathBuf::from(s.trim())
+        let cargo = PathBuf::from(s.trim());
+        debug!("found nightly cargo: {cargo:?}");
+        cargo
     };
-    debug!("found cargo: {:?}", cargo);
     let host_lib_dir = get_lib_dir_from_rustc(&rustc).context("Cannot find libdir for rustc")?;
     let target_lib_dir = target_libdir_from_host_libdir(&host_lib_dir, config.target_triple);
 
@@ -873,22 +875,6 @@ fn get_lib_dir_from_rustc(rustc: &Path) -> anyhow::Result<PathBuf> {
 mod tests {
     use super::*;
     use std::fs::File;
-
-    #[test]
-    fn prefer_toolchain_cargo_unless_overridden() {
-        let dir = tempfile::tempdir().unwrap();
-        let rustc = dir.path().join("rustc").with_extension(EXE_EXTENSION);
-        let cargo = dir.path().join("cargo").with_extension(EXE_EXTENSION);
-        let config = ToolchainConfig::new(&[], &[], "host");
-
-        assert_eq!(config.cargo_for_rustc(&rustc), None);
-        File::create(&cargo).unwrap();
-        assert_eq!(config.cargo_for_rustc(&rustc), Some(cargo));
-
-        let other = dir.path().join("other-cargo");
-        let config = config.cargo(Some(&other), &[]);
-        assert_eq!(config.cargo_for_rustc(&rustc), Some(other));
-    }
 
     #[test]
     fn fill_libraries() {

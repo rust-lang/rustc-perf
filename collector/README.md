@@ -91,9 +91,9 @@ The following arguments are mandatory.
   should choose consistently. Alternatively, you can also specify other ways to get
   a rustc toolchain:
   - `+<sha>`: A `rust-lang/rust` commit SHA (e.g. `+f7bb8e3677ba4277914e85a3060e5d69151aed44`).
-    The commit can also come from a `try` CI run. Install
-    [`rustup-toolchain-install-master`](https://github.com/kennytm/rustup-toolchain-install-master)
-    so the collector can download the toolchain, including Cargo.
+    The commit SHA of the toolchain does not need to be in the `rustc` default branch, it can be
+    also the result of a `try` CI run. The toolchain will be downloadeded using [`rustup-toolchain-install-master`](https://github.com/kennytm/rustup-toolchain-install-master),
+    so you must have it installed for this to work.
   - `+clippy:<sha>`: A `rust-lang/rust-clippy` commit SHA, which will be downloaded from Clippy's
     CI. It has to correspond to a try build commit.
   - `+<toolchain>`: A rustup toolchain name (e.g. `nightly`). The toolchain will be downloaded by
