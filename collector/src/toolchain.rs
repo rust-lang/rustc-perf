@@ -3,6 +3,7 @@ use crate::compile::benchmark::profile::Profile;
 use anyhow::{Context, anyhow};
 use log::debug;
 use reqwest::StatusCode;
+use std::env::consts::EXE_EXTENSION;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{BufReader, Read};
@@ -43,7 +44,7 @@ pub async fn resolve_rustc_commit_toolchain_via_rustup(
             ));
         }
 
-        let mut additional_components = vec![];
+        let mut additional_components = vec!["cargo"];
         if config.codegen_backends.contains(&CodegenBackend::Cranelift) {
             additional_components.push("rustc-codegen-cranelift");
         }
@@ -802,8 +803,17 @@ fn toolchain_from_rustc(
         cargo
             .canonicalize()
             .with_context(|| format!("failed to canonicalize cargo executable {cargo:?}"))?
+    } else if let Some(cargo) = rustc
+        .with_file_name("cargo")
+        .with_extension(EXE_EXTENSION)
+        .canonicalize()
+        .ok()
+        .filter(|p| p.is_file())
+    {
+        debug!("found cargo next to rustc: {cargo:?}");
+        cargo
     } else {
-        // Use the nightly cargo from `rustup`.
+        // Local compiler builds (e.g. stage1) may not include Cargo.
         let output = Command::new("rustup")
             .args(["which", "cargo", "--toolchain=nightly"])
             .output()
@@ -819,7 +829,7 @@ fn toolchain_from_rustc(
             .context("failed to convert `rustup which cargo --toolchain=nightly` output to utf8")?;
 
         let cargo = PathBuf::from(s.trim());
-        debug!("found cargo: {:?}", cargo);
+        debug!("found nightly cargo: {cargo:?}");
         cargo
     };
     let host_lib_dir = get_lib_dir_from_rustc(&rustc).context("Cannot find libdir for rustc")?;
