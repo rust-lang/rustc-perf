@@ -413,25 +413,6 @@ loadData();
                 >Time delta</a
               >
             </th>
-            <th v-if="showBlocked" :class="getHeaderClass('blockedTime')">
-              <a
-                href="#"
-                @click.prevent="changeSortParameters('blockedTime', 'desc')"
-                >Blocked (s)</a
-              >
-            </th>
-            <th
-              v-if="showBlocked && showDelta"
-              :class="getHeaderClass('blockedTimeDelta')"
-            >
-              <a
-                href="#"
-                @click.prevent="
-                  changeSortParameters('blockedTimeDelta', 'desc')
-                "
-                >Blocked delta</a
-              >
-            </th>
             <th :class="getHeaderClass('executions')">
               <a
                 href="#"
@@ -458,6 +439,25 @@ loadData();
                 href="#"
                 @click.prevent="changeSortParameters('cacheHitsDelta', 'desc')"
                 >Hits delta</a
+              >
+            </th>
+            <th v-if="showBlocked" :class="getHeaderClass('blockedTime')">
+              <a
+                href="#"
+                @click.prevent="changeSortParameters('blockedTime', 'desc')"
+                >Blocked (s)</a
+              >
+            </th>
+            <th
+              v-if="showBlocked && showDelta"
+              :class="getHeaderClass('blockedTimeDelta')"
+            >
+              <a
+                href="#"
+                @click.prevent="
+                  changeSortParameters('blockedTimeDelta', 'desc')
+                "
+                >Blocked delta</a
               >
             </th>
             <th
@@ -501,10 +501,6 @@ loadData();
             <td v-if="showDelta">
               <DeltaComponent :delta="row.timeDelta" />
             </td>
-            <td v-if="showBlocked">{{ row.blockedTime.toFixed(3) }}</td>
-            <td v-if="showBlocked && showDelta">
-              <DeltaComponent :delta="row.blockedTimeDelta" />
-            </td>
             <td>{{ row.executions }}</td>
             <td v-if="showDelta">
               <DeltaComponent :delta="row.executionsDelta" />
@@ -512,6 +508,10 @@ loadData();
             <td>{{ row.cacheHits }}</td>
             <td v-if="showDelta">
               <DeltaComponent :delta="row.cacheHitsDelta" />
+            </td>
+            <td v-if="showBlocked">{{ row.blockedTime.toFixed(3) }}</td>
+            <td v-if="showBlocked && showDelta">
+              <DeltaComponent :delta="row.blockedTimeDelta" />
             </td>
             <td v-if="showIncr">{{ row.incrementalLoading.toFixed(3) }}</td>
             <td v-if="showDelta && showIncr">
