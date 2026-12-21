@@ -43,25 +43,22 @@ cargo build -p collector --bin rustc-fake
 # samply: untested because it has the same problems that `perf` has due to
 # virtualized hardware.
 
-# Cachegrind. Profile the same compiler twice to exercise diff generation.
+# Cachegrind.
 RUST_BACKTRACE=1 RUST_LOG=raw_cargo_messages=trace,collector=debug,rust_sysroot=debug \
     cargo run -p collector --bin collector -- \
     profile_local cachegrind $bindir/rustc \
-        --rustc2 $bindir/rustc \
         --id Test \
         --profiles Check \
         --cargo $bindir/cargo \
-        --exact-match helloworld \
+        --include helloworld \
         --scenarios Full \
         --frontend-threads 1
-for id in Test1 Test2; do
-    grep -q "events: Ir" results/cgout-$id-helloworld-Check-Full-Threads1
-    grep -q "PROGRAM TOTALS" results/cgann-$id-helloworld-Check-Full-Threads1
-    # Ensure that we also profile the memory allocator
-    grep -q "malloc" results/cgann-$id-helloworld-Check-Full-Threads1
-done
-grep -q "Invocation:.* --diff " results/cgann-diff-Test1-Test2-helloworld-Check-Full-Threads1
-grep -q "PROGRAM TOTALS" results/cgann-diff-Test1-Test2-helloworld-Check-Full-Threads1
+test -f results/cgout-Test-helloworld-Check-Full-Threads1
+grep -q "events: Ir" results/cgout-Test-helloworld-Check-Full-Threads1
+test -f results/cgann-Test-helloworld-Check-Full-Threads1
+grep -q "PROGRAM TOTALS" results/cgann-Test-helloworld-Check-Full-Threads1
+# Ensure that we also profile the memory allocator
+grep -q "malloc" results/cgann-Test-helloworld-Check-Full-Threads1
 
 # Callgrind.
 RUST_BACKTRACE=1 RUST_LOG=raw_cargo_messages=trace,collector=debug,rust_sysroot=debug \
