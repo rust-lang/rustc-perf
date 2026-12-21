@@ -2,9 +2,7 @@ use anyhow::Context;
 use arc_swap::{ArcSwap, Guard};
 use log::error;
 use parking_lot::Mutex;
-use serde::Deserialize;
 use std::collections::HashMap;
-use std::fs;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Instant;
@@ -18,18 +16,16 @@ use database::{Pool, Target};
 /// Keys for accessing various services
 ///
 /// At the moment only used for accessing GitHub
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default)]
 pub struct Keys {
     /// GitHub API token from the `GITHUB_API_TOKEN` env variable
-    #[serde(rename = "github")]
     pub github_api_token: Option<String>,
     /// GitHub webhook secret from the `GITHUB_WEBHOOK_SECRET` env variable
-    #[serde(rename = "secret")]
     pub github_webhook_secret: Option<String>,
 }
 
 /// Site configuration
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct Config {
     keys: Keys,
     /// Repository that this rustc-perf instance is attached to, e.g. rust-lang/rust.
@@ -135,18 +131,13 @@ impl SiteCtxt {
         let mut conn = pool.connection().await;
         let index = database::Index::load(&mut *conn).await;
 
-        let config = if let Ok(s) = fs::read_to_string("site-config.toml") {
-            toml::from_str(&s)?
-        } else {
-            Config::new(
-                Keys {
-                    github_api_token: std::env::var("GITHUB_API_TOKEN").ok(),
-                    github_webhook_secret: std::env::var("GITHUB_WEBHOOK_SECRET").ok(),
-                },
-                std::env::var("RUSTC_PERF_REPOSITORY")
-                    .unwrap_or_else(|_| "rust-lang/rust".to_string()),
-            )?
-        };
+        let config = Config::new(
+            Keys {
+                github_api_token: std::env::var("GITHUB_API_TOKEN").ok(),
+                github_webhook_secret: std::env::var("GITHUB_WEBHOOK_SECRET").ok(),
+            },
+            std::env::var("RUSTC_PERF_REPOSITORY").unwrap_or_else(|_| "rust-lang/rust".to_string()),
+        )?;
 
         let master_commits = MasterCommitCache::download().await?;
 

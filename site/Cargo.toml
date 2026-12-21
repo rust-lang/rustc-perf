@@ -32,7 +32,6 @@ hmac = "0.13"
 sha2 = "0.11"
 hex = "0.4.2"
 regex = "1"
-toml = "1"
 rust_team_data = { git = "https://github.com/rust-lang/team" }
 parking_lot = "0.12"
 itertools = "0.15"
