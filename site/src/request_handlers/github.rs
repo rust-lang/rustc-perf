@@ -1,7 +1,7 @@
 use crate::api::{ServerResult, github};
 use crate::github::{
-    BORS_BOT_USER_ID, COMMENT_MARK_TEMPORARY, client, enqueue_sha, github_api_url,
-    parse_homu_comment,
+    BORS_BOT_USER_ID, COMMENT_MARK_TEMPORARY, RUSTC_BOT_USER_ID, client, enqueue_sha,
+    github_api_url, parse_homu_comment,
 };
 use crate::load::SiteCtxt;
 use std::fmt::Write;
@@ -57,7 +57,7 @@ const RUST_TIMER_PREFIX: &str = "@rust-timer";
 
 async fn handle_issue(ctxt: Arc<SiteCtxt>, issue: github::Issue, comment: github::Comment) {
     // Do not react to our own comments, to avoid funny loops :)
-    if comment.user.login == "rust-timer" {
+    if comment.user.id == RUSTC_BOT_USER_ID {
         return;
     }
 

@@ -220,9 +220,9 @@ fn app_auth_from_env() -> Option<GithubAuth> {
     let app_installation_id_var = "GITHUB_APP_INSTALLATION_ID";
 
     match (
-        std::env::var(&app_id_var),
-        std::env::var(&app_private_key_var),
-        std::env::var(&app_installation_id_var),
+        std::env::var(app_id_var),
+        std::env::var(app_private_key_var),
+        std::env::var(app_installation_id_var),
     ) {
         (Ok(app_id), Ok(private_key), Ok(installation_id)) => {
             let app_id: u64 = app_id
