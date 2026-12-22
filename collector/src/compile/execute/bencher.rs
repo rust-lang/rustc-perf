@@ -49,6 +49,7 @@ pub struct BenchProcessor<'a> {
     self_profile_storage: Option<&'a dyn SelfProfileStorage>,
     tries: u8,
     self_profiles: Vec<RecordedSelfProfile>,
+    rustc_perf_version: String,
 }
 
 impl<'a> BenchProcessor<'a> {
@@ -85,6 +86,7 @@ impl<'a> BenchProcessor<'a> {
             self_profile_storage,
             tries: 0,
             self_profiles: vec![],
+            rustc_perf_version: get_rustc_perf_commit(),
         }
     }
 
@@ -185,8 +187,7 @@ impl Processor for BenchProcessor<'_> {
                     };
                     let profile: database::Profile = data.profile.into();
 
-                    let version = get_rustc_perf_commit();
-                    let collection = self.conn.collection_id(&version).await;
+                    let collection = self.conn.collection_id(&self.rustc_perf_version).await;
 
                     if let Some(files) = res.2 {
                         self.self_profiles.push(RecordedSelfProfile {
