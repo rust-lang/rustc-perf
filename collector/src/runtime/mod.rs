@@ -4,6 +4,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use anyhow::Context;
+use futures::StreamExt;
+use futures::stream::FuturesUnordered;
 use thousands::Separable;
 
 use benchlib::benchmark::passes_filter;
@@ -24,6 +26,7 @@ mod profile;
 
 use crate::compile::benchmark::target::Target;
 pub use benchmark::RuntimeCompilationOpts;
+use database::metric::Metric;
 pub use profile::{RuntimeProfiler, profile_runtime};
 
 pub const DEFAULT_RUNTIME_ITERATIONS: u32 = 5;
@@ -52,6 +55,20 @@ pub async fn bench_runtime(
     println!("Executing {filtered} benchmarks\n");
 
     let rustc_perf_version = get_rustc_perf_commit();
+
+    // In theory, we should be using a separate collection ID for each *unique iteration*
+    // of each single runtime benchmark. However, that produces many roundtrips to the database.
+    // Since there is currently no code that would actually read the collection ID from the
+    // database, and we simply aggregate the minimum value out of the measured data, it seems
+    // unnecessary to have fully unique collection IDs.
+    // Each pstat result of a benchmark still has to be recorded under a different collection ID
+    // though, because (series, artifact, collection) has to be unique in the database.
+    // We thus use collection IDs as essentially iteration IDs, within a single `bench_runtime`
+    // execution, to reduce DB roundtrips.
+    //
+    // The collections are created lazily, to avoid creating them if there is nothing to benchmark.
+    let mut collection_ids: Vec<CollectionId> = vec![];
+
     let mut benchmark_index = 0;
     for group in suite.groups {
         let unmeasured = collector.get_unmeasured_runtime_benchmarks(&group, db_target);
@@ -82,6 +99,13 @@ pub async fn bench_runtime(
 
         let step_name = runtime_group_step_name(&group.name);
 
+        if collection_ids.is_empty() {
+            collection_ids = futures::future::join_all(
+                (0..iterations).map(|_| conn.collection_id(&rustc_perf_version)),
+            )
+            .await;
+        }
+
         let mut tx = conn.transaction().await;
 
         // Async block is used to easily capture all results, it basically simulates a `try` block.
@@ -90,6 +114,12 @@ pub async fn bench_runtime(
         let result = async {
             let messages =
                 execute_runtime_benchmark_binary(&group.binary, &group_filter, iterations)?;
+
+            let conn: &dyn Connection = tx.conn();
+
+            // Record all benchmarks in the group concurrently, to reduce DB traffic.
+            let mut futs = FuturesUnordered::new();
+
             for message in messages {
                 let message = message.map_err(|err| {
                     anyhow::anyhow!(
@@ -106,17 +136,26 @@ pub async fn bench_runtime(
                         );
 
                         print_stats(&result);
-                        record_stats(
-                            tx.conn(),
+                        anyhow::ensure!(
+                            result.stats.len() <= collection_ids.len(),
+                            "Benchmark {} returned {} iterations, expected at most {}",
+                            result.name,
+                            result.stats.len(),
+                            collection_ids.len()
+                        );
+                        futs.extend(generate_stats_futures(
+                            conn,
+                            &collection_ids,
                             collector.artifact_row_id,
-                            &rustc_perf_version,
                             target,
                             result,
-                        )
-                        .await;
+                        ));
                     }
                 }
             }
+
+            // Record all metrics concurrently, with DB pipelining
+            while futs.next().await.is_some() {}
 
             Ok::<_, anyhow::Error>(())
         }
@@ -157,90 +196,44 @@ fn prepare_command<S: AsRef<OsStr>>(binary: S) -> Command {
     command
 }
 
-/// Records the results (stats) of a benchmark into the database.
-async fn record_stats(
-    conn: &dyn Connection,
+/// Returns futures that record the results (stats) of a benchmark into the database.
+/// The i-th iteration of the benchmark is recorded under the i-th collection ID.
+fn generate_stats_futures<'a>(
+    conn: &'a dyn Connection,
+    collection_ids: &'a [CollectionId],
     artifact_id: ArtifactIdNumber,
-    rustc_perf_version: &str,
     target: Target,
     result: BenchmarkResult,
-) {
-    async fn record<'a>(
-        conn: &'a dyn Connection,
-        artifact_id: ArtifactIdNumber,
-        collection_id: CollectionId,
-        result: &'a BenchmarkResult,
-        target: Target,
-        value: Option<u64>,
-        metric: &'a str,
-    ) {
-        if let Some(value) = value {
-            conn.record_runtime_statistic(
-                collection_id,
-                artifact_id,
-                &result.name,
-                metric,
-                target.into(),
-                value as f64,
-            )
-            .await;
-        }
-    }
-
-    for stat in &result.stats {
-        let collection_id = conn.collection_id(rustc_perf_version).await;
-
-        record(
-            conn,
-            artifact_id,
-            collection_id,
-            &result,
-            target,
-            stat.instructions,
-            "instructions:u",
-        )
-        .await;
-        record(
-            conn,
-            artifact_id,
-            collection_id,
-            &result,
-            target,
-            stat.cycles,
-            "cycles:u",
-        )
-        .await;
-        record(
-            conn,
-            artifact_id,
-            collection_id,
-            &result,
-            target,
-            stat.branch_misses,
-            "branch-misses",
-        )
-        .await;
-        record(
-            conn,
-            artifact_id,
-            collection_id,
-            &result,
-            target,
-            stat.cache_misses,
-            "cache-misses",
-        )
-        .await;
-        record(
-            conn,
-            artifact_id,
-            collection_id,
-            &result,
-            target,
-            Some(stat.wall_time.as_nanos() as u64),
-            "wall-time",
-        )
-        .await;
-    }
+) -> impl Iterator<Item = impl Future<Output = ()> + 'a> + 'a {
+    let BenchmarkResult { name, stats } = result;
+    stats
+        .into_iter()
+        .zip(collection_ids.iter().copied())
+        .flat_map(move |(stat, collection_id)| {
+            let name = name.clone();
+            let items = [
+                (stat.instructions, Metric::InstructionsUser),
+                (stat.cycles, Metric::CyclesUser),
+                (stat.branch_misses, Metric::BranchMisses),
+                (stat.cache_misses, Metric::CacheMisses),
+                (Some(stat.wall_time.as_nanos() as u64), Metric::WallTime),
+            ];
+            items.into_iter().filter_map(move |(value, metric)| {
+                let value = value?;
+                let name = name.clone();
+                Some(async move {
+                    conn.record_runtime_statistic(
+                        collection_id,
+                        artifact_id,
+                        &name,
+                        metric.as_str(),
+                        target.into(),
+                        value as f64,
+                    )
+                    .await;
+                })
+            })
+        })
 }
 
 /// Starts executing a single runtime benchmark group defined in a binary crate located in
