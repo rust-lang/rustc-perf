@@ -5,10 +5,10 @@ use crate::compile::benchmark::scenario::Scenario;
 use crate::compile::benchmark::target::Target;
 use crate::compile::execute;
 use crate::compile::execute::{
-    DeserializeStatError, PerfTool, ProcessOutputData, Processor, Retry, SelfProfileFiles, Stats,
-    rustc,
+    DeserializeStatError, ExtendedProfileData, PerfTool, ProcessOutputData, Processor, Retry,
+    Stats, rustc,
 };
-use crate::self_profile::BenchmarkResultId;
+use crate::self_profile::{BenchmarkResultId, SelfProfileRecord};
 use crate::toolchain::Toolchain;
 use crate::utils::git::get_rustc_perf_commit;
 use crate::{CollectorCtx, ExtendedProfileStorage};
@@ -22,13 +22,13 @@ use std::time::Instant;
 use std::{env, process};
 use tokio::task::JoinSet;
 
-pub struct RecordedSelfProfile {
+pub struct RecordedExtendedProfileData {
     scenario: database::Scenario,
     profile: database::Profile,
     codegen_backend: database::CodegenBackend,
     target: database::Target,
     frontend_threads: database::FrontendThreads,
-    files: SelfProfileFiles,
+    data: ExtendedProfileData,
 }
 
 // Tools usable with the benchmarking subcommands.
@@ -48,7 +48,7 @@ pub struct BenchProcessor<'a> {
     is_first_collection: bool,
     self_profile_storage: Option<&'a dyn ExtendedProfileStorage>,
     tries: u8,
-    self_profiles: Vec<RecordedSelfProfile>,
+    self_profiles: Vec<RecordedExtendedProfileData>,
     rustc_perf_version: String,
 }
 
@@ -189,14 +189,14 @@ impl Processor for BenchProcessor<'_> {
 
                     let collection = self.conn.collection_id(&self.rustc_perf_version).await;
 
-                    if let Some(files) = res.2 {
-                        self.self_profiles.push(RecordedSelfProfile {
+                    if let Some(self_profile_data) = res.2 {
+                        self.self_profiles.push(RecordedExtendedProfileData {
                             scenario,
                             profile,
                             codegen_backend: data.backend.into(),
                             target: data.target.into(),
                             frontend_threads,
-                            files,
+                            data: self_profile_data,
                         });
 
                         // If the gathered metrics were produced with self profile enabled, then they
@@ -267,7 +267,11 @@ impl Processor for BenchProcessor<'_> {
                         backend: profile.codegen_backend,
                         target: profile.target,
                     };
-                    futures.spawn(self_profile_storage.store(id, profile.files));
+                    let record = SelfProfileRecord::new(id);
+                    futures.spawn(record.store(
+                        self_profile_storage,
+                        profile.data.self_profile_profdata_path,
+                    ));
                 }
                 for result in futures.join_all().await {
                     if let Err(error) = result {

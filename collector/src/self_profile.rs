@@ -1,5 +1,4 @@
 use crate::compile::benchmark::BenchmarkName;
-use crate::compile::execute::SelfProfileFiles;
 use analyzeme::ProfilingData;
 use anyhow::Context;
 use database::{ArtifactId, CodegenBackend, FrontendThreads, Profile, Scenario, Target};
@@ -37,46 +36,61 @@ impl BenchmarkResultId {
             .join(self.profile.to_string())
             .join(self.scenario.to_id())
             .join(format!("frontend_threads_{}", self.frontend_threads.0))
-            .join("self-profile.mm_profdata.sz")
+    }
+}
+
+pub struct SelfProfileRecord {
+    id: BenchmarkResultId,
+}
+
+impl SelfProfileRecord {
+    pub fn new(id: BenchmarkResultId) -> Self {
+        Self { id }
+    }
+
+    pub fn store(
+        self,
+        storage: &dyn ExtendedProfileStorage,
+        data: PathBuf,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
+        let path = self.path();
+        storage.store(path, data)
+    }
+
+    pub async fn load(
+        &self,
+        storage: &(dyn ExtendedProfileStorage + Sync),
+    ) -> anyhow::Result<Option<ProfilingData>> {
+        let data = storage.load(self.path()).await?;
+        let Some(data) = data else {
+            return Ok(None);
+        };
+        let data = ProfilingData::from_paged_buffer(data, None)
+            .map_err(|e| anyhow::anyhow!("Cannot parse self-profile data: {e}"))?;
+        Ok(Some(data))
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.id.relative_path().join("self-profile.mm_profdata.sz")
     }
 }
 
 /// Provides read-write access to storage of detailed compilation profiling data, produced by
 /// `-Zself-profile` or other rustc flags.
 pub trait ExtendedProfileStorage {
-    /// Store extended profile data with the given ID.
+    /// Store extended profile stored at `data` under the given `path`.
     fn store(
         &self,
-        id: BenchmarkResultId,
-        files: SelfProfileFiles,
+        path: PathBuf,
+        data: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>;
 
-    /// Load extended profile data with the given ID.
-    /// Returns `None` if data for the ID was not found.
+    /// Load extended profile data from the given `path`.
+    /// Returns `None` if data for the path was not found.
+    #[expect(clippy::type_complexity)]
     fn load(
         &self,
-        id: BenchmarkResultId,
-    ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<analyzeme::ProfilingData>>> + Send>>
-    {
-        let fut = self.load_raw(id);
-        Box::pin(async move {
-            let Some(data) = fut.await? else {
-                return Ok(None);
-            };
-            Ok(Some(ProfilingData::from_paged_buffer(data, None).map_err(
-                |e| anyhow::anyhow!("Cannot parse self-profile data: {e}"),
-            )?))
-        })
-    }
-
-    /// Load the raw byte data of the self-profile with the given ID.
-    /// Returns `None` if data for the ID was not found.
-    ///
-    /// It's this function's responsibility to run through possible read path variants
-    #[allow(clippy::type_complexity)]
-    fn load_raw(
-        &self,
-        id: BenchmarkResultId,
+        path: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send>>;
 }
 
@@ -96,35 +110,30 @@ impl LocalExtendedProfileStorage {
         Self::new(Path::new("profile-storage"))
     }
 
-    fn path(&self, id: &BenchmarkResultId) -> PathBuf {
-        self.directory.join(id.relative_path())
+    fn path(&self, path: &Path) -> PathBuf {
+        self.directory.join(path)
     }
 }
 
 impl ExtendedProfileStorage for LocalExtendedProfileStorage {
     fn store(
         &self,
-        id: BenchmarkResultId,
-        files: SelfProfileFiles,
+        path: PathBuf,
+        data: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
-        let path = self.path(&id);
+        let path = self.path(&path);
         Box::pin(async move {
             tokio::fs::create_dir_all(path.parent().unwrap()).await?;
-            match files {
-                SelfProfileFiles::Eight { file } => {
-                    tokio::fs::copy(&file, &path).await?;
-                }
-            }
-
+            tokio::fs::copy(&data, &path).await?;
             Ok(())
         })
     }
 
-    fn load_raw(
+    fn load(
         &self,
-        id: BenchmarkResultId,
+        path: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send>> {
-        let path = self.path(&id);
+        let path = self.path(&path);
         Box::pin(async move {
             if !path.is_file() {
                 return Ok(None);
@@ -194,8 +203,8 @@ impl S3SelfProfileStorage {
 impl ExtendedProfileStorage for S3SelfProfileStorage {
     fn store(
         &self,
-        _id: BenchmarkResultId,
-        _data: SelfProfileFiles,
+        _path: PathBuf,
+        _data: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
         #[cfg(feature = "s3-sdk")]
         {
@@ -203,9 +212,8 @@ impl ExtendedProfileStorage for S3SelfProfileStorage {
 
             let ctx = self.write_ctx.clone();
             Box::pin(async move {
-                let file_path = _id.relative_path();
                 let start = Instant::now();
-                let data = tokio::fs::read(&_data.profdata_path)
+                let data = tokio::fs::read(&_data)
                     .await
                     .context("cannot read self-profile data")?;
                 log::trace!(
@@ -233,7 +241,7 @@ impl ExtendedProfileStorage for S3SelfProfileStorage {
                     compressed.len()
                 );
 
-                log::info!("Uploading self-profile to {}", file_path.display());
+                log::info!("Uploading self-profile to {}", _path.display());
 
                 let start = Instant::now();
                 let mut attributes = object_store::Attributes::new();
@@ -243,7 +251,7 @@ impl ExtendedProfileStorage for S3SelfProfileStorage {
                 );
                 ctx.client
                     .put_opts(
-                        &object_store::path::Path::parse(file_path.to_str().unwrap()).unwrap(),
+                        &object_store::path::Path::parse(_path.to_str().unwrap()).unwrap(),
                         object_store::PutPayload::from(compressed),
                         object_store::PutOptions {
                             mode: object_store::PutMode::Overwrite,
@@ -265,14 +273,13 @@ impl ExtendedProfileStorage for S3SelfProfileStorage {
         panic!("S3 upload is not enabled, compile `collector` with the `s3-sdk` feature enabled.");
     }
 
-    fn load_raw(
+    fn load(
         &self,
-        id: BenchmarkResultId,
+        path: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send>> {
         let url = format!(
             "https://perf-data.rust-lang.org/{}",
-            id.relative_path()
-                .to_str()
+            path.to_str()
                 .expect("Non UTF-8 path used for extended profile")
         );
         Box::pin(async move {

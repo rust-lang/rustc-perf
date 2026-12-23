@@ -4,8 +4,8 @@ use crate::load::SiteCtxt;
 use crate::self_profile::fetch_self_profile;
 use crate::server::{Response, ResponseHeaders, maybe_compressed_response};
 use brotli::enc::BrotliEncoderParams;
-use collector::BenchmarkResultId;
 use collector::compile::benchmark::BenchmarkName;
+use collector::{BenchmarkResultId, SelfProfileRecord};
 use database::{ArtifactId, Profile};
 use database::{CodegenBackend, Target, selector};
 use database::{CommitType, FrontendThreads, metric::Metric};
@@ -70,7 +70,10 @@ pub async fn handle_self_profile_processed_download(
                 return resp;
             }
         };
-        let data = match ctxt.self_profile_storage.load(id).await {
+        let data = match SelfProfileRecord::new(id)
+            .load(ctxt.self_profile_storage.as_ref())
+            .await
+        {
             Ok(Some(data)) => data,
             Ok(None) => {
                 let mut resp = Response::new(
@@ -109,7 +112,10 @@ pub async fn handle_self_profile_processed_download(
                 return resp;
             }
         };
-        match ctxt.self_profile_storage.load(id).await {
+        match SelfProfileRecord::new(id)
+            .load(ctxt.self_profile_storage.as_ref())
+            .await
+        {
             Ok(Some(data)) => data,
             Ok(None) => {
                 let mut resp = Response::new(
@@ -358,7 +364,8 @@ pub async fn handle_self_profile_raw_download(
             return resp;
         }
     };
-    let bytes = match ctxt.self_profile_storage.load_raw(id).await {
+    let record = SelfProfileRecord::new(id);
+    let bytes = match ctxt.self_profile_storage.load(record.path()).await {
         Ok(Some(bytes)) => bytes,
         Ok(None) => {
             let mut resp = http::Response::new("Cannot find self-profile data".into());

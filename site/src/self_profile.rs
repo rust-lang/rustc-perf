@@ -7,7 +7,7 @@ use crate::api::{ServerResult, self_profile};
 use crate::load::SiteCtxt;
 use analyzeme::ProfilingData;
 use anyhow::Context;
-use collector::BenchmarkResultId;
+use collector::{BenchmarkResultId, SelfProfileRecord};
 use lru::LruCache;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
@@ -142,9 +142,10 @@ async fn download_and_analyze_self_profile(
     id: BenchmarkResultId,
     metric: Option<f64>,
 ) -> ServerResult<SelfProfileWithAnalysis> {
-    let profiling_data = ctxt
-        .self_profile_storage
-        .load(id)
+    let record = SelfProfileRecord::new(id);
+
+    let profiling_data = record
+        .load(ctxt.self_profile_storage.as_ref())
         .await
         .map_err(|e| format!("Cannot fetch raw self-profile data: {e}"))?;
     let Some(profiling_data) = profiling_data else {

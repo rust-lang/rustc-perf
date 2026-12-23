@@ -684,7 +684,7 @@ fn store_documentation_size_into_stats(stats: &mut Stats, doc_dir: &Path) {
     }
 }
 
-fn store_artifact_sizes_into_stats(stats: &mut Stats, profile: &SelfProfile) {
+fn store_artifact_sizes_into_stats(stats: &mut Stats, profile: &SelfProfileAnalysis) {
     for artifact in profile.artifact_sizes.iter() {
         stats
             .stats
@@ -704,13 +704,21 @@ enum DeserializeStatError {
     IOError(#[from] std::io::Error),
 }
 
-pub enum SelfProfileFiles {
-    Eight { file: PathBuf },
+pub struct ExtendedProfileData {
+    // Path to a .mm_profdata file with self-profile results.
+    pub self_profile_profdata_path: PathBuf,
 }
 
 fn process_stat_output(
     output: process::Output,
-) -> Result<(Stats, Option<SelfProfile>, Option<SelfProfileFiles>), DeserializeStatError> {
+) -> Result<
+    (
+        Stats,
+        Option<SelfProfileAnalysis>,
+        Option<ExtendedProfileData>,
+    ),
+    DeserializeStatError,
+> {
     let stdout = String::from_utf8(output.stdout.clone()).expect("utf8 output");
     let mut stats = Stats::new();
 
@@ -814,7 +822,7 @@ fn process_stat_output(
     if stats.is_empty() {
         return Err(DeserializeStatError::NoOutput(output));
     }
-    let (profile, files) = match (self_profile_dir, self_profile_crate) {
+    let (profile, profile_path) = match (self_profile_dir, self_profile_crate) {
         (Some(dir), Some(krate)) => {
             // FIXME: errors reading the self-profile data should be recorded as benchmark failures
             // and made more visible in the UI. Until then, we only log errors and continue with the
@@ -828,7 +836,13 @@ fn process_stat_output(
         }
         _ => (None, None),
     };
-    Ok((stats, profile, files))
+    Ok((
+        stats,
+        profile,
+        profile_path.map(|path| ExtendedProfileData {
+            self_profile_profdata_path: path,
+        }),
+    ))
 }
 
 #[derive(Clone)]
@@ -863,14 +877,14 @@ impl Stats {
 }
 
 #[derive(serde::Deserialize, Clone)]
-pub struct SelfProfile {
+pub struct SelfProfileAnalysis {
     pub artifact_sizes: Vec<ArtifactSize>,
 }
 
 fn parse_self_profile(
     dir: PathBuf,
     crate_name: String,
-) -> std::io::Result<(Option<SelfProfile>, Option<SelfProfileFiles>)> {
+) -> std::io::Result<(Option<SelfProfileAnalysis>, Option<PathBuf>)> {
     // First, find the `.mm_profdata` file with the self-profile data.
     let mut full_path = None;
     // We don't know the pid of rustc, and can't easily get it -- we only know the
@@ -915,11 +929,10 @@ fn parse_self_profile(
             start.elapsed().as_secs_f64()
         );
 
-        let profile = SelfProfile {
+        let profile = SelfProfileAnalysis {
             artifact_sizes: results.artifact_sizes,
         };
-        let files = SelfProfileFiles::Eight { file: profile_path };
-        (Some(profile), Some(files))
+        (Some(profile), Some(profile_path))
     } else {
         // The old "3 files format" is not supported by analyzeme anymore, so we don't handle it
         // here.
