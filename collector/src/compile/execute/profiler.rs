@@ -59,9 +59,10 @@ impl Profiler {
         match self {
             Cachegrind => "cgout",
             DepGraph => "dep-graph",
+            SelfProfile => "Zsp",
 
-            SelfProfile | PerfRecord | Oprofile | Samply | Callgrind | Dhat | DhatCopy | Massif
-            | Bytehound | Eprintln | LlvmLines | MonoItems | LlvmIr => "",
+            PerfRecord | Oprofile | Samply | Callgrind | Dhat | DhatCopy | Massif | Bytehound
+            | Eprintln | LlvmLines | MonoItems | LlvmIr => "",
         }
     }
 
@@ -71,9 +72,10 @@ impl Profiler {
         match self {
             Cachegrind => "cgann",
             DepGraph => "dep-graph",
+            SelfProfile => "summarize",
 
-            SelfProfile | PerfRecord | Oprofile | Samply | Callgrind | Dhat | DhatCopy | Massif
-            | Bytehound | Eprintln | LlvmLines | MonoItems | LlvmIr => "",
+            PerfRecord | Oprofile | Samply | Callgrind | Dhat | DhatCopy | Massif | Bytehound
+            | Eprintln | LlvmLines | MonoItems | LlvmIr => "",
         }
     }
 
@@ -95,9 +97,20 @@ impl Profiler {
         match self {
             Cachegrind => cachegrind_diff(left, right, output),
             DepGraph => run_diff(left, right, output),
+            SelfProfile => {
+                let diff = crate::command_output(
+                    Command::new("summarize")
+                        .arg("diff")
+                        .arg(left.join("Zsp"))
+                        .arg(right.join("Zsp")),
+                )
+                .context("failed to run `summarize diff`")?;
+                fs::write(output, diff.stdout)?;
+                Ok(())
+            }
 
-            SelfProfile | PerfRecord | Oprofile | Samply | Callgrind | Dhat | DhatCopy | Massif
-            | Bytehound | Eprintln | LlvmLines | MonoItems | LlvmIr => Ok(()),
+            PerfRecord | Oprofile | Samply | Callgrind | Dhat | DhatCopy | Massif | Bytehound
+            | Eprintln | LlvmLines | MonoItems | LlvmIr => Ok(()),
         }
     }
 }

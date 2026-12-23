@@ -319,7 +319,9 @@ The mandatory `<PROFILER>` argument must be one of the following.
     produced by `bench_local` with the `--self-profile` option. Output from
     `flamegraph`, viewable with a web browser, is written to a file with a
     `flamegraph` prefix. Output from `crox`, viewable with Chromium's profiler,
-    is written to a file with a `crox` prefix.
+    is written to a file with a `crox` prefix. With `--rustc2`, the collector
+    also runs `summarize diff` and writes the comparison to a file with a
+    `summarize-diff` prefix.
 - `perf-record`: Profile with
     [`perf-record`](https://perf.wiki.kernel.org/index.php/Main_Page), a
     sampling profiler.
@@ -494,8 +496,8 @@ The following options alter the behaviour of the `profile_local` subcommand.
 - `--rustc2 <RUSTC>`: if given, profiles a second Rust compiler for comparison
   against the first. If a non-toolchain identifier is being used, a `1` will be
   appended to the identifier for the first run and a `2` will be appended to
-  the identifier for the second run. If the profiler being used is Cachegrind,
-  diff files will also be produced.
+  the identifier for the second run. The `cachegrind`, `dep-graph` and
+  `self-profile` profilers also produce diff files.
 - `--rustdoc <RUSTDOC>` as for `bench_local`.
 - `--scenarios <SCENARIOS>`: as for `bench_local`.
 - `--frontend-threads <FRONTEND_THREADS>`: as for `bench_local`.
