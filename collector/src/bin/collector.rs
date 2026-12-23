@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::process::Command;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
@@ -35,6 +36,9 @@ use tokio::runtime::Runtime;
 
 use collector::artifact_stats::{
     ArtifactStats, ArtifactWithStats, CargoProfile, compile_and_get_stats,
+};
+use collector::benchmark_set::compile_benchmarks::{
+    CARGO_0_101_0, DIESEL_2_2_10, SERDE_1_0_219, TOKIO_1_53_1,
 };
 use collector::benchmark_set::{BenchmarkSetId, BenchmarkSetMember, get_benchmark_set};
 use collector::codegen::{CodegenType, codegen_diff};
@@ -130,6 +134,7 @@ struct BenchmarkDirs<'a> {
     runtime: &'a Path,
 }
 
+#[derive(Clone)]
 enum FrontendThreadsConfig {
     /// Use the frontend threads values set by the benchmark itself
     FromBenchmark,
@@ -149,13 +154,14 @@ impl FrontendThreadsConfig {
     }
 }
 
+#[derive(Clone)]
 struct CompileBenchmarkConfig {
     benchmarks: Vec<Benchmark>,
     profiles: Vec<Profile>,
     scenarios: Vec<Scenario>,
     backends: Vec<CodegenBackend>,
     iterations: Option<usize>,
-    self_profile_storage: Option<Box<dyn SelfProfileStorage>>,
+    self_profile_storage: Option<Arc<dyn SelfProfileStorage>>,
     bench_rustc: bool,
     targets: Vec<Target>,
     frontend_threads_config: FrontendThreadsConfig,
@@ -1149,7 +1155,7 @@ fn main_result() -> anyhow::Result<i32> {
                 backends,
                 iterations: Some(iterations),
                 self_profile_storage: if self_profile.self_profile {
-                    Some(Box::new(LocalSelfProfileStorage::default_path()))
+                    Some(Arc::new(LocalSelfProfileStorage::default_path()))
                 } else {
                     None
                 },
@@ -1860,7 +1866,7 @@ async fn create_benchmark_configs(
             backends: vec![job.backend().into()],
             iterations: if is_release { Some(3) } else { None },
             self_profile_storage: if !is_release {
-                Some(Box::new(S3SelfProfileStorage::new().await))
+                Some(Arc::new(S3SelfProfileStorage::new().await))
             } else {
                 None
             },
@@ -2407,7 +2413,7 @@ async fn bench_compile(
     async fn measure_and_record<F: AsyncFnOnce(&mut BenchProcessor) -> anyhow::Result<()>>(
         collector: &CollectorCtx,
         shared: &SharedBenchmarkConfig,
-        config: &CompileBenchmarkConfig,
+        mut config: CompileBenchmarkConfig,
         errors: &BenchmarkErrors,
         pool: &Pool,
         use_transaction: bool,
@@ -2416,6 +2422,8 @@ async fn bench_compile(
         print_intro: &dyn Fn(),
         measure: F,
     ) {
+        alter_compile_benchmark_config(&mut config, benchmark_name);
+
         maybe_with_transaction(pool, use_transaction, async |conn| {
             let (supports_stable, category) = category.db_representation();
             conn.record_compile_benchmark(&benchmark_name.0, Some(supports_stable), category)
@@ -2491,7 +2499,7 @@ async fn bench_compile(
             measure_and_record(
                 collector,
                 shared,
-                &config,
+                config.clone(),
                 &errors,
                 pool,
                 // use a transaction when serial, but not when parallel because sqlite cannot handle this
@@ -2527,7 +2535,7 @@ async fn bench_compile(
         measure_and_record(
             collector,
             shared,
-            &config,
+            config,
             &errors,
             pool,
             true,
@@ -2555,6 +2563,38 @@ async fn bench_compile(
     // This ensures that we're good to go with the just updated data.
     conn.maybe_create_indices().await;
     errors
+}
+
+/// Benchmarks that we want to run with larger number of threads.
+const BENCHMARKS_FOR_SCALABILITY: &[&str] =
+    &[CARGO_0_101_0, SERDE_1_0_219, DIESEL_2_2_10, TOKIO_1_53_1];
+
+/// Perform production-specific modifications of what exactly gets benchmarked.
+/// We have to perform this kind of configuration right before a benchmark started, because it is
+/// performed *per benchmark* and *per target* and *per environment*.
+///
+/// Configuring these options in `perf-config.json` would also make them apply to local runs.
+/// Configuring these options when the benchmark config is created would make them apply to *all*
+/// benchmarks.
+fn alter_compile_benchmark_config(config: &mut CompileBenchmarkConfig, benchmark: &BenchmarkName) {
+    let BenchmarkEnvironment::Production = config.environment else {
+        return;
+    };
+    // Only perform the large thread counts on the ARM runner, because it has 192 cores currently.
+    if config.targets != vec![Target::AArch64UnknownLinuxGnu] {
+        return;
+    }
+    if !BENCHMARKS_FOR_SCALABILITY.contains(&benchmark.0.as_str()) {
+        return;
+    }
+    config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+        FrontendThreads::new(1),
+        FrontendThreads::new(2),
+        FrontendThreads::new(4),
+        FrontendThreads::new(8),
+        FrontendThreads::new(16),
+        FrontendThreads::new(32),
+    ]);
 }
 
 /// If `max_threads == 0`, panics
