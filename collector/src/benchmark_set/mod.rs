@@ -6,7 +6,7 @@
 //! Release artifacts do not participate in the benchmark set splitting and are always executed
 //! on a single collector per target.
 
-mod compile_benchmarks;
+pub mod compile_benchmarks;
 
 use crate::compile::benchmark::BenchmarkName;
 use crate::compile::benchmark::target::Target;

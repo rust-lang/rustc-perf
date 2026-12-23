@@ -3,6 +3,5 @@
   "runs": 1,
   "touch_file": "src/lib.rs",
   "category": "primary",
-  "artifact": "library",
-  "frontend_threads": [1, 4]
+  "artifact": "library"
 }

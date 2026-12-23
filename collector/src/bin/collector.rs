@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::process::Command;
 use std::str::FromStr;
+use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
@@ -36,6 +37,10 @@ use tokio::runtime::Runtime;
 use collector::artifact_stats::{
     ArtifactStats, ArtifactWithStats, CargoProfile, compile_and_get_stats,
 };
+use collector::benchmark_set::compile_benchmarks::{
+    CARGO_0_101_0, DIESEL_2_2_10, RIPGREP_14_1_1, SERDE_1_0_219, TOKIO_1_53_1, TYPENUM_1_18_0,
+    TYPENUM_1_18_0_OLD_SOLVER,
+};
 use collector::benchmark_set::{BenchmarkSetId, BenchmarkSetMember, get_benchmark_set};
 use collector::codegen::{CodegenType, codegen_diff};
 use collector::compile::benchmark::category::Category;
@@ -45,8 +50,8 @@ use collector::compile::benchmark::profile::Profile;
 use collector::compile::benchmark::scenario::Scenario;
 use collector::compile::benchmark::target::Target;
 use collector::compile::benchmark::{
-    ArtifactType, Benchmark, BenchmarkName, CompileBenchmarkFilter, compile_benchmark_dir,
-    get_compile_benchmarks,
+    ArtifactType, Benchmark, BenchmarkEnvironment, BenchmarkName, CompileBenchmarkFilter,
+    compile_benchmark_dir, get_compile_benchmarks,
 };
 use collector::compile::execute::bencher::BenchProcessor;
 use collector::compile::execute::profiler::{ProfileProcessor, Profiler};
@@ -130,6 +135,7 @@ struct BenchmarkDirs<'a> {
     runtime: &'a Path,
 }
 
+#[derive(Clone)]
 enum FrontendThreadsConfig {
     /// Use the frontend threads values set by the benchmark itself
     FromBenchmark,
@@ -149,22 +155,20 @@ impl FrontendThreadsConfig {
     }
 }
 
+#[derive(Clone)]
 struct CompileBenchmarkConfig {
     benchmarks: Vec<Benchmark>,
     profiles: Vec<Profile>,
     scenarios: Vec<Scenario>,
     backends: Vec<CodegenBackend>,
     iterations: Option<usize>,
-    self_profile_storage: Option<Box<dyn SelfProfileStorage>>,
+    self_profile_storage: Option<Arc<dyn SelfProfileStorage>>,
     bench_rustc: bool,
     targets: Vec<Target>,
     frontend_threads_config: FrontendThreadsConfig,
     prepare_jobs: usize,
     benchmark_jobs: usize,
-    /// This flag is enabled if this compile benchmark was created from the job queue
-    /// The behaviour this has:
-    /// - Don't benchmark the `Incr*` scenarios on `Profile::Opt`
-    is_job_queue: bool,
+    environment: BenchmarkEnvironment,
 }
 
 struct RuntimeBenchmarkConfig {
@@ -307,7 +311,7 @@ fn profile_compile(
                 profiles,
                 scenarios,
                 backends,
-                false,
+                BenchmarkEnvironment::Local,
                 toolchain,
                 Some(1),
                 targets,
@@ -1152,7 +1156,7 @@ fn main_result() -> anyhow::Result<i32> {
                 backends,
                 iterations: Some(iterations),
                 self_profile_storage: if self_profile.self_profile {
-                    Some(Box::new(LocalSelfProfileStorage::default_path()))
+                    Some(Arc::new(LocalSelfProfileStorage::default_path()))
                 } else {
                     None
                 },
@@ -1161,7 +1165,7 @@ fn main_result() -> anyhow::Result<i32> {
                 frontend_threads_config,
                 prepare_jobs: opts.prepare_jobs,
                 benchmark_jobs: opts.benchmark_jobs,
-                is_job_queue: false,
+                environment: BenchmarkEnvironment::Local,
             };
 
             rt.block_on(run_benchmarks(
@@ -1863,7 +1867,7 @@ async fn create_benchmark_configs(
             backends: vec![job.backend().into()],
             iterations: if is_release { Some(3) } else { None },
             self_profile_storage: if !is_release {
-                Some(Box::new(S3SelfProfileStorage::new().await))
+                Some(Arc::new(S3SelfProfileStorage::new().await))
             } else {
                 None
             },
@@ -1872,7 +1876,7 @@ async fn create_benchmark_configs(
             frontend_threads_config: FrontendThreadsConfig::FromBenchmark,
             prepare_jobs: PREPARE_JOBS_JOB_QUEUE,
             benchmark_jobs: BENCHMARK_JOBS_JOB_QUEUE,
-            is_job_queue: true,
+            environment: BenchmarkEnvironment::Production,
         })
     } else {
         None
@@ -2364,7 +2368,7 @@ async fn bench_published_artifact(
             frontend_threads_config,
             prepare_jobs: PREPARE_JOBS_JOB_QUEUE,
             benchmark_jobs: BENCHMARK_JOBS_JOB_QUEUE,
-            is_job_queue: false,
+            environment: BenchmarkEnvironment::Local,
         }),
         Some(RuntimeBenchmarkConfig::new(
             runtime_suite,
@@ -2410,7 +2414,7 @@ async fn bench_compile(
     async fn measure_and_record<F: AsyncFnOnce(&mut BenchProcessor) -> anyhow::Result<()>>(
         collector: &CollectorCtx,
         shared: &SharedBenchmarkConfig,
-        config: &CompileBenchmarkConfig,
+        mut config: CompileBenchmarkConfig,
         errors: &BenchmarkErrors,
         pool: &Pool,
         use_transaction: bool,
@@ -2419,6 +2423,8 @@ async fn bench_compile(
         print_intro: &dyn Fn(),
         measure: F,
     ) {
+        alter_compile_benchmark_config(&mut config, benchmark_name);
+
         maybe_with_transaction(pool, use_transaction, async |conn| {
             let (supports_stable, category) = category.db_representation();
             conn.record_compile_benchmark(&benchmark_name.0, Some(supports_stable), category)
@@ -2478,7 +2484,7 @@ async fn bench_compile(
                 &config.profiles,
                 &config.scenarios,
                 &config.backends,
-                config.is_job_queue,
+                config.environment,
                 &shared.toolchain,
                 &config.targets,
                 &frontend_threads,
@@ -2494,7 +2500,7 @@ async fn bench_compile(
             measure_and_record(
                 collector,
                 shared,
-                &config,
+                config.clone(),
                 &errors,
                 pool,
                 // use a transaction when serial, but not when parallel because sqlite cannot handle this
@@ -2530,7 +2536,7 @@ async fn bench_compile(
         measure_and_record(
             collector,
             shared,
-            &config,
+            config,
             &errors,
             pool,
             true,
@@ -2558,6 +2564,70 @@ async fn bench_compile(
     // This ensures that we're good to go with the just updated data.
     conn.maybe_create_indices().await;
     errors
+}
+
+/// Benchmarks that we want to run with 1 and 4 threads.
+const BENCHMARKS_FOR_SMALL_SCALABILITY: &[&str] = &[
+    TYPENUM_1_18_0,
+    TYPENUM_1_18_0_OLD_SOLVER,
+    RIPGREP_14_1_1,
+    CARGO_0_101_0,
+    SERDE_1_0_219,
+];
+
+/// Benchmarks that we want to run with larger number of threads.
+const BENCHMARKS_FOR_LARGE_SCALABILITY: &[&str] =
+    &[CARGO_0_101_0, SERDE_1_0_219, DIESEL_2_2_10, TOKIO_1_53_1];
+
+/// Perform production-specific modifications of what exactly gets benchmarked.
+/// We have to perform this kind of configuration right before a benchmark started, because it is
+/// performed *per benchmark* and *per target* and *per environment*.
+///
+/// Configuring these options in `perf-config.json` would also make them apply to local runs.
+/// Configuring these options when the benchmark config is created would make them apply to *all*
+/// benchmarks.
+///
+/// Note that the function expects that `config` only contains a single target, which should be
+/// true on production.
+fn alter_compile_benchmark_config(config: &mut CompileBenchmarkConfig, benchmark: &BenchmarkName) {
+    let BenchmarkEnvironment::Production = config.environment else {
+        return;
+    };
+
+    assert_eq!(config.targets.len(), 1);
+    let target = config.targets[0];
+
+    match target {
+        Target::X86_64UnknownLinuxGnu => {
+            if BENCHMARKS_FOR_SMALL_SCALABILITY.contains(&benchmark.0.as_str()) {
+                config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+                    FrontendThreads::new(1),
+                    FrontendThreads::new(4),
+                ]);
+            }
+        }
+        Target::AArch64UnknownLinuxGnu => {
+            // Only perform the large thread counts on the ARM runner, because it has 192 cores currently.
+            if BENCHMARKS_FOR_LARGE_SCALABILITY.contains(&benchmark.0.as_str()) {
+                config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+                    FrontendThreads::new(1),
+                    FrontendThreads::new(2),
+                    FrontendThreads::new(4),
+                    FrontendThreads::new(8),
+                    FrontendThreads::new(16),
+                    FrontendThreads::new(32),
+                ]);
+            } else if BENCHMARKS_FOR_SMALL_SCALABILITY.contains(&benchmark.0.as_str()) {
+                config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+                    FrontendThreads::new(1),
+                    FrontendThreads::new(4),
+                ]);
+            }
+        }
+        Target::Custom(target) => {
+            panic!("Unexpected target {target} in production environment");
+        }
+    }
 }
 
 /// If `max_threads == 0`, panics
