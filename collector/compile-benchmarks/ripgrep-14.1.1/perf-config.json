@@ -1,6 +1,5 @@
 {
   "touch_file": "crates/core/main.rs",
   "artifact": "binary",
-  "category": "primary",
-  "frontend_threads": [1, 4]
+  "category": "primary"
 }

@@ -1,6 +1,5 @@
 {
   "cargo_opts": "--features=i128,const-generics",
   "artifact": "library",
-  "category": "primary",
-  "frontend_threads": [1, 4]
+  "category": "primary"
 }

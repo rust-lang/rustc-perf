@@ -38,7 +38,8 @@ use collector::artifact_stats::{
     ArtifactStats, ArtifactWithStats, CargoProfile, compile_and_get_stats,
 };
 use collector::benchmark_set::compile_benchmarks::{
-    CARGO_0_101_0, DIESEL_2_2_10, SERDE_1_0_219, TOKIO_1_53_1,
+    CARGO_0_101_0, DIESEL_2_2_10, RIPGREP_14_1_1, SERDE_1_0_219, TOKIO_1_53_1, TYPENUM_1_18_0,
+    TYPENUM_1_18_0_OLD_SOLVER,
 };
 use collector::benchmark_set::{BenchmarkSetId, BenchmarkSetMember, get_benchmark_set};
 use collector::codegen::{CodegenType, codegen_diff};
@@ -2565,8 +2566,17 @@ async fn bench_compile(
     errors
 }
 
+/// Benchmarks that we want to run with 1 and 4 threads.
+const BENCHMARKS_FOR_SMALL_SCALABILITY: &[&str] = &[
+    TYPENUM_1_18_0,
+    TYPENUM_1_18_0_OLD_SOLVER,
+    RIPGREP_14_1_1,
+    CARGO_0_101_0,
+    SERDE_1_0_219,
+];
+
 /// Benchmarks that we want to run with larger number of threads.
-const BENCHMARKS_FOR_SCALABILITY: &[&str] =
+const BENCHMARKS_FOR_LARGE_SCALABILITY: &[&str] =
     &[CARGO_0_101_0, SERDE_1_0_219, DIESEL_2_2_10, TOKIO_1_53_1];
 
 /// Perform production-specific modifications of what exactly gets benchmarked.
@@ -2576,25 +2586,48 @@ const BENCHMARKS_FOR_SCALABILITY: &[&str] =
 /// Configuring these options in `perf-config.json` would also make them apply to local runs.
 /// Configuring these options when the benchmark config is created would make them apply to *all*
 /// benchmarks.
+///
+/// Note that the function expects that `config` only contains a single target, which should be
+/// true on production.
 fn alter_compile_benchmark_config(config: &mut CompileBenchmarkConfig, benchmark: &BenchmarkName) {
     let BenchmarkEnvironment::Production = config.environment else {
         return;
     };
-    // Only perform the large thread counts on the ARM runner, because it has 192 cores currently.
-    if config.targets != vec![Target::AArch64UnknownLinuxGnu] {
-        return;
+
+    assert_eq!(config.targets.len(), 1);
+    let target = config.targets[0];
+
+    match target {
+        Target::X86_64UnknownLinuxGnu => {
+            if BENCHMARKS_FOR_SMALL_SCALABILITY.contains(&benchmark.0.as_str()) {
+                config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+                    FrontendThreads::new(1),
+                    FrontendThreads::new(4),
+                ]);
+            }
+        }
+        Target::AArch64UnknownLinuxGnu => {
+            // Only perform the large thread counts on the ARM runner, because it has 192 cores currently.
+            if BENCHMARKS_FOR_LARGE_SCALABILITY.contains(&benchmark.0.as_str()) {
+                config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+                    FrontendThreads::new(1),
+                    FrontendThreads::new(2),
+                    FrontendThreads::new(4),
+                    FrontendThreads::new(8),
+                    FrontendThreads::new(16),
+                    FrontendThreads::new(32),
+                ]);
+            } else if BENCHMARKS_FOR_SMALL_SCALABILITY.contains(&benchmark.0.as_str()) {
+                config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
+                    FrontendThreads::new(1),
+                    FrontendThreads::new(4),
+                ]);
+            }
+        }
+        Target::Custom(target) => {
+            panic!("Unexpected target {target} in production environment");
+        }
     }
-    if !BENCHMARKS_FOR_SCALABILITY.contains(&benchmark.0.as_str()) {
-        return;
-    }
-    config.frontend_threads_config = FrontendThreadsConfig::Specific(vec![
-        FrontendThreads::new(1),
-        FrontendThreads::new(2),
-        FrontendThreads::new(4),
-        FrontendThreads::new(8),
-        FrontendThreads::new(16),
-        FrontendThreads::new(32),
-    ]);
 }
 
 /// If `max_threads == 0`, panics
