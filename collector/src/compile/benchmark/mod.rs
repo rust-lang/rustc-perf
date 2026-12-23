@@ -109,6 +109,16 @@ impl BenchmarkConfig {
     }
 }
 
+#[derive(Copy, Clone, Debug)]
+pub enum BenchmarkEnvironment {
+    /// Local benchmark.
+    Local,
+    /// Benchmark performed on the rustc-perf production website, through the job queue.
+    /// The behaviour this has:
+    /// - Don't benchmark the `Incr*` scenarios on `Profile::Opt`
+    Production,
+}
+
 #[derive(Ord, PartialOrd, Eq, PartialEq, Clone, Hash, Debug)]
 pub struct BenchmarkName(pub String);
 
@@ -274,7 +284,7 @@ impl Benchmark {
         profiles: &[Profile],
         scenarios: &[Scenario],
         backends: &[CodegenBackend],
-        is_job_queue: bool,
+        environment: BenchmarkEnvironment,
         toolchain: &Toolchain,
         iterations: Option<usize>,
         targets: &[Target],
@@ -285,7 +295,7 @@ impl Benchmark {
             profiles,
             scenarios,
             backends,
-            is_job_queue,
+            environment,
             toolchain,
             targets,
             frontend_threads_counts,
@@ -301,7 +311,7 @@ impl Benchmark {
         profiles: &[Profile],
         scenarios: &[Scenario],
         backends: &[CodegenBackend],
-        is_job_queue: bool,
+        environment: BenchmarkEnvironment,
         toolchain: &Toolchain,
         targets: &[Target],
         frontend_threads_counts: &[FrontendThreads],
@@ -352,7 +362,7 @@ impl Benchmark {
                                 profile,
                                 backend,
                                 target,
-                                is_job_queue,
+                                environment,
                                 already_computed,
                             )
                         });
@@ -639,14 +649,21 @@ impl Benchmark {
         profile: &Profile,
         backend: &CodegenBackend,
         target: &Target,
-        is_job_queue: bool,
+        environment: BenchmarkEnvironment,
         already_computed: &hashbrown::HashSet<CompileTestCase>,
     ) -> bool {
         if scenario.is_incr() && profile.is_doc() {
             return false;
         }
-        if is_job_queue && *profile == Profile::Opt && scenario.is_incr() {
-            return false;
+        match environment {
+            BenchmarkEnvironment::Production => {
+                // This configuration makes benchmarks quite slower, and it is not something that
+                // we would typically optimize for, so skip it in production.
+                if *profile == Profile::Opt && scenario.is_incr() {
+                    return false;
+                }
+            }
+            BenchmarkEnvironment::Local => {}
         }
 
         let benchmark = database::Benchmark::from(self.name.0.as_str());
