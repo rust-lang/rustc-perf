@@ -1,35 +1,33 @@
+use crate::github::client::GithubAuth;
+use crate::self_profile::SelfProfileCache;
 use anyhow::Context;
 use arc_swap::{ArcSwap, Guard};
-use log::error;
-use parking_lot::Mutex;
-use serde::Deserialize;
-use std::collections::HashMap;
-use std::fs;
-use std::ops::RangeInclusive;
-use std::sync::Arc;
-use std::time::Instant;
-
-use crate::self_profile::SelfProfileCache;
 use collector::compile::benchmark::category::Category;
 use collector::{Bound, MasterCommit, SelfProfileStorage};
 pub use database::{ArtifactId, Benchmark, Commit};
 use database::{Pool, Target};
+use log::error;
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::ops::RangeInclusive;
+use std::sync::Arc;
+use std::time::Instant;
 
 /// Keys for accessing various services
 ///
 /// At the moment only used for accessing GitHub
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default)]
 pub struct Keys {
-    /// GitHub API token from the `GITHUB_API_TOKEN` env variable
-    #[serde(rename = "github")]
-    pub github_api_token: Option<String>,
+    /// GitHub API authentication.
+    /// It is stored in an Arc, so that its cached token can be reused by multiple GitHub client
+    /// instances.
+    pub github_api_auth: Option<Arc<GithubAuth>>,
     /// GitHub webhook secret from the `GITHUB_WEBHOOK_SECRET` env variable
-    #[serde(rename = "secret")]
     pub github_webhook_secret: Option<String>,
 }
 
 /// Site configuration
-#[derive(Debug, Deserialize)]
+#[derive(Debug)]
 pub struct Config {
     keys: Keys,
     /// Repository that this rustc-perf instance is attached to, e.g. rust-lang/rust.
@@ -135,18 +133,13 @@ impl SiteCtxt {
         let mut conn = pool.connection().await;
         let index = database::Index::load(&mut *conn).await;
 
-        let config = if let Ok(s) = fs::read_to_string("site-config.toml") {
-            toml::from_str(&s)?
-        } else {
-            Config::new(
-                Keys {
-                    github_api_token: std::env::var("GITHUB_API_TOKEN").ok(),
-                    github_webhook_secret: std::env::var("GITHUB_WEBHOOK_SECRET").ok(),
-                },
-                std::env::var("RUSTC_PERF_REPOSITORY")
-                    .unwrap_or_else(|_| "rust-lang/rust".to_string()),
-            )?
-        };
+        let config = Config::new(
+            Keys {
+                github_api_auth: app_auth_from_env().map(Arc::new),
+                github_webhook_secret: std::env::var("GITHUB_WEBHOOK_SECRET").ok(),
+            },
+            std::env::var("RUSTC_PERF_REPOSITORY").unwrap_or_else(|_| "rust-lang/rust".to_string()),
+        )?;
 
         let master_commits = MasterCommitCache::download().await?;
 
@@ -217,6 +210,38 @@ impl SiteCtxt {
         }
 
         commits
+    }
+}
+
+/// Finds an optional Github App token in the user's environment.
+fn app_auth_from_env() -> Option<GithubAuth> {
+    let app_id_var = "GITHUB_APP_ID";
+    let app_private_key_var = "GITHUB_APP_PRIVATE_KEY";
+    let app_installation_id_var = "GITHUB_APP_INSTALLATION_ID";
+
+    match (
+        std::env::var(app_id_var),
+        std::env::var(app_private_key_var),
+        std::env::var(app_installation_id_var),
+    ) {
+        (Ok(app_id), Ok(private_key), Ok(installation_id)) => {
+            let app_id: u64 = app_id
+                .parse()
+                .unwrap_or_else(|e| panic!("{app_id_var} must be a number: {e:?}"));
+            let installation_id: u64 = installation_id
+                .parse()
+                .unwrap_or_else(|e| panic!("{app_installation_id_var} must be a number: {e:?}"));
+            let encoding_key = jsonwebtoken::EncodingKey::from_rsa_pem(private_key.as_bytes())
+                .unwrap_or_else(|e| {
+                    panic!("{app_private_key_var} must be a valid RSA PEM key: {e:?}")
+                });
+            log::info!(
+                "Using GitHub App (app={app_id}, installation={installation_id}) for GitHub authentication"
+            );
+
+            Some(GithubAuth::new(app_id, installation_id, encoding_key))
+        }
+        _ => None,
     }
 }
 

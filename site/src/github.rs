@@ -28,6 +28,10 @@ pub const COMMENT_MARK_TEMPORARY: &str = "<!-- rust-timer: temporary -->";
 /// https://api.github.com/users/rust-bors[bot]
 pub const BORS_BOT_USER_ID: u64 = 122020455;
 
+/// GitHub user ID of the rustc-perf GitHub App.
+/// https://api.github.com/users/rustc-perf[bot]
+pub const RUSTC_BOT_USER_ID: u64 = 362027335;
+
 use crate::github::client::Commit;
 use database::Connection;
 

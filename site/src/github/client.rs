@@ -2,38 +2,36 @@ use crate::github::BORS_BOT_USER_ID;
 use crate::load::SiteCtxt;
 use anyhow::Context;
 use chrono::{DateTime, Utc};
-use http::header;
-use http::header::USER_AGENT;
+use http::header::{AUTHORIZATION, USER_AGENT};
+use http::{HeaderValue, header};
+use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
+use std::sync::{Arc, RwLock};
+use std::time::SystemTime;
 
 const BOT_USER_AGENT: &str = "perf-rust-lang-org-server";
 
 /// A client for interacting with the GitHub API
 pub struct Client {
     repository_url: String,
-    token: String,
+    auth: Arc<GithubAuth>,
     inner: reqwest::Client,
 }
 
 impl Client {
-    /// Create a new client from a URL and token (useful for testing)
-    pub fn new(repository_url: String, token: String) -> Self {
-        Self {
-            repository_url,
-            token,
-            inner: reqwest::Client::new(),
-        }
-    }
-
     /// Create a client from a `SiteCtxt` and a URL
     pub fn from_ctxt(ctxt: &SiteCtxt, repository_url: String) -> Self {
-        let token = ctxt
+        let auth = ctxt
             .config
             .keys()
-            .github_api_token
+            .github_api_auth
             .clone()
-            .expect("needs github API token");
-        Self::new(repository_url, token)
+            .expect("GitHub API auth is not configured");
+        Self {
+            repository_url,
+            auth,
+            inner: reqwest::Client::new(),
+        }
     }
 
     pub async fn get_commit(&self, sha: &str) -> anyhow::Result<Commit> {
@@ -109,19 +107,129 @@ impl Client {
         }
     }
 
-    async fn send(
-        &self,
-        request: reqwest::RequestBuilder,
-    ) -> Result<reqwest::Response, reqwest::Error> {
-        let mut value = header::HeaderValue::from_str(&format!("token {}", self.token)).unwrap();
+    async fn send(&self, request: reqwest::RequestBuilder) -> anyhow::Result<reqwest::Response> {
+        let token = self.auth.refresh_token(&self.inner).await?;
+
+        let mut value =
+            header::HeaderValue::from_str(&format!("token {}", token.expose_secret())).unwrap();
         value.set_sensitive(true);
 
-        request
+        let response = request
             .header(USER_AGENT, BOT_USER_AGENT)
             .header(header::AUTHORIZATION, value)
             .send()
-            .await
+            .await?;
+        Ok(response)
     }
+}
+
+/// Authentication for the GitHub API using a GitHub App.
+#[derive(Debug)]
+pub struct GithubAuth {
+    app_id: u64,
+    installation_id: u64,
+    encoding_key: jsonwebtoken::EncodingKey,
+    token_cache: std::sync::RwLock<Option<CachedInstallationToken>>,
+}
+
+impl GithubAuth {
+    pub fn new(app_id: u64, installation_id: u64, encoding_key: jsonwebtoken::EncodingKey) -> Self {
+        Self {
+            app_id,
+            installation_id,
+            encoding_key,
+            token_cache: RwLock::new(None),
+        }
+    }
+
+    /// Return a token that can be used for performing a GitHub API request.
+    /// If no valid token is available, a new one will be requested using the given `client`.
+    async fn refresh_token(&self, client: &reqwest::Client) -> anyhow::Result<SecretString> {
+        // Cached token is still valid at least for 5+ minutes
+        if let Some(existing_token) = self
+            .token_cache
+            .read()
+            .expect("token cache lock poisoned")
+            .as_ref()
+            .filter(|cached| cached.expires_at - Utc::now() >= chrono::Duration::minutes(5))
+        {
+            return Ok(existing_token.token.clone());
+        }
+
+        // Cached token is not valid, we need to get a new one
+        let url = format!(
+            "https://api.github.com/repos/app/installations/{}/access_tokens",
+            self.installation_id
+        );
+
+        // The code below is modelled after octocrab's `create_jwt` function
+        // https://docs.rs/octocrab/0.55.6/src/octocrab/auth.rs.html#145
+        #[derive(serde::Serialize)]
+        struct Claims {
+            iss: u64,
+            iat: usize,
+            exp: usize,
+        }
+
+        let now = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs() as usize;
+
+        // Github only allows JWTs that expire in the next 10 minutes.
+        // The token is issued 60 seconds in the past and expires in 9 minutes,
+        // to allow some clock drift.
+        let claims = Claims {
+            iss: self.app_id,
+            iat: now - 60,
+            exp: now + (9 * 60),
+        };
+
+        let header = jsonwebtoken::Header::new(jsonwebtoken::Algorithm::RS256);
+        let jwt = jsonwebtoken::encode(&header, &claims, &self.encoding_key)
+            .context("failed to generate GitHub App JWT")?;
+
+        let mut auth_header = HeaderValue::from_str(&format!("Bearer {jwt}"))?;
+        auth_header.set_sensitive(true);
+        let response = client
+            .post(url)
+            .header(USER_AGENT, BOT_USER_AGENT)
+            .header(AUTHORIZATION, auth_header)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await
+            .context("failed to request installation token")?
+            .error_for_status()
+            .context("GitHub rejected installation token request")?;
+
+        #[derive(serde::Deserialize)]
+        struct InstallationTokenResponse {
+            token: String,
+            expires_at: DateTime<Utc>,
+        }
+        let body: InstallationTokenResponse = response
+            .json()
+            .await
+            .context("failed to parse installation token response")?;
+
+        let token = SecretString::from(body.token.clone());
+        {
+            let mut cache = self.token_cache.write().expect("token cache lock poisoned");
+            *cache = Some(CachedInstallationToken {
+                token,
+                expires_at: body.expires_at,
+            });
+        }
+        log::info!(
+            "Refreshed GitHub App installation token, expires at {}",
+            body.expires_at
+        );
+        Ok(SecretString::from(body.token))
+    }
+}
+
+/// Cached GitHub App installation access token with its expiry time.
+#[derive(Debug)]
+pub struct CachedInstallationToken {
+    token: SecretString,
+    expires_at: DateTime<Utc>,
 }
 
 #[derive(serde::Deserialize)]
@@ -135,6 +243,7 @@ const GRAPHQL_API_BASE: &str = "https://api.github.com/graphql";
 /// A client for interacting with the GraphQL GitHub API.
 pub struct GraphQLClient {
     inner: reqwest::Client,
+    auth: Arc<GithubAuth>,
     repo_owner: String,
     repo_name: String,
 }
@@ -142,18 +251,14 @@ pub struct GraphQLClient {
 impl GraphQLClient {
     /// Create a GraphQL client from a `SiteCtxt`.
     pub fn from_ctxt(ctxt: &SiteCtxt) -> Self {
-        let token = ctxt
+        let auth = ctxt
             .config
             .keys()
-            .github_api_token
-            .as_ref()
-            .expect("needs github API token");
+            .github_api_auth
+            .clone()
+            .expect("GitHub API auth is not configured");
         let mut headers = header::HeaderMap::new();
         headers.insert(USER_AGENT, header::HeaderValue::from_static(BOT_USER_AGENT));
-        headers.insert(
-            header::AUTHORIZATION,
-            header::HeaderValue::from_str(&format!("token {token}")).unwrap(),
-        );
 
         let client = reqwest::ClientBuilder::new()
             .default_headers(headers)
@@ -161,6 +266,7 @@ impl GraphQLClient {
             .unwrap();
         Self {
             inner: client,
+            auth,
             repo_owner: ctxt.config.repo_owner().to_string(),
             repo_name: ctxt.config.repo_name().to_string(),
         }
@@ -288,6 +394,12 @@ impl GraphQLClient {
         query: &str,
         variables: V,
     ) -> anyhow::Result<T> {
+        let token = self.auth.refresh_token(&self.inner).await?;
+
+        let mut value =
+            header::HeaderValue::from_str(&format!("token {}", token.expose_secret())).unwrap();
+        value.set_sensitive(true);
+
         #[derive(serde::Serialize)]
         struct GraphPayload<'a, V> {
             query: &'a str,
@@ -297,6 +409,7 @@ impl GraphQLClient {
         let response: GraphResponse<T> = self
             .inner
             .post(GRAPHQL_API_BASE)
+            .header(AUTHORIZATION, value)
             .json(&GraphPayload { query, variables })
             .send()
             .await?
