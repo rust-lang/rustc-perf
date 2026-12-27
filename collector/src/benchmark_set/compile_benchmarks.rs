@@ -39,6 +39,7 @@ pub const HTML5EVER_0_31_0: &str = "html5ever-0.31.0";
 pub const HTML5EVER_0_31_0_OLD_SOLVER: &str = "html5ever-0.31.0-old-solver";
 pub const HYPER_1_6_0: &str = "hyper-1.6.0";
 pub const IMAGE_0_25_6: &str = "image-0.25.6";
+pub const IMPORT_CHAIN_STRESS: &str = "import-chain-stress";
 pub const INCLUDE_BLOB: &str = "include-blob";
 pub const ISSUE_46449: &str = "issue-46449";
 pub const ISSUE_88862: &str = "issue-88862";
