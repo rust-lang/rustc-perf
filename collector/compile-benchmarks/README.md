@@ -61,6 +61,10 @@ They mostly consist of real-world crates.
 These are either artificial programs or real crates that stress one particular aspect of the
 compiler in interesting ways.
 
+- **async-trait-stress**: Many types implementing a trait with `#[async_trait]`-style
+  methods, whose futures all hold the same large type. Stresses the caching of
+  `Send` proofs, which could be [repeated for every implementing
+  type](https://github.com/rust-lang/rust/issues/157595).
 - **await-call-tree**: A tree of async fns that await each other, creating a
   large type composed of many repeated `impl Future` types. Such types caused
   [poor performance](https://github.com/rust-lang/rust/issues/65147) in the
