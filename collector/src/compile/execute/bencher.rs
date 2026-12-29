@@ -165,15 +165,6 @@ impl Processor for BenchProcessor<'_> {
         Box::pin(async move {
             match execute::process_stat_output(output) {
                 Ok(mut res) => {
-                    if let Some(ref profile) = res.1 {
-                        execute::store_artifact_sizes_into_stats(&mut res.0, profile);
-                    }
-                    if let Profile::Doc = data.profile {
-                        let doc_dir = data.cwd.join("target/doc");
-                        if doc_dir.is_dir() {
-                            execute::store_documentation_size_into_stats(&mut res.0, &doc_dir);
-                        }
-                    }
                     let frontend_threads = database::FrontendThreads::from(data.frontend_threads);
 
                     let scenario = match data.scenario {
@@ -187,8 +178,6 @@ impl Processor for BenchProcessor<'_> {
                     };
                     let profile: database::Profile = data.profile.into();
 
-                    let collection = self.conn.collection_id(&self.rustc_perf_version).await;
-
                     if let Some(files) = res.2 {
                         self.self_profiles.push(RecordedSelfProfile {
                             scenario,
@@ -198,14 +187,22 @@ impl Processor for BenchProcessor<'_> {
                             frontend_threads,
                             files,
                         });
-
-                        // If the gathered metrics were produced with self profile enabled, then they
-                        // are not realistic. Do not store the metrics that are affected by
-                        // self-profiling into the DB for self-profile runs to avoid unnecessary
-                        // DB storage.
-                        res.0.stats.retain(|key, _| key.starts_with("size:"));
+                        // If the gathered metrics were produced with self profile enabled, then
+                        // they are not realistic. Do not store them into the database in that case.
+                        return Ok(Retry::No);
                     }
 
+                    if let Some(ref profile) = res.1 {
+                        execute::store_artifact_sizes_into_stats(&mut res.0, profile);
+                    }
+                    if let Profile::Doc = data.profile {
+                        let doc_dir = data.cwd.join("target/doc");
+                        if doc_dir.is_dir() {
+                            execute::store_documentation_size_into_stats(&mut res.0, &doc_dir);
+                        }
+                    }
+
+                    let collection = self.conn.collection_id(&self.rustc_perf_version).await;
                     self.insert_stats(
                         collection,
                         scenario,
