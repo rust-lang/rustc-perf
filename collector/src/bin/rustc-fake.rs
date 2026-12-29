@@ -229,9 +229,7 @@ fn main() {
 
             "SelfProfile" => {
                 let mut cmd = Command::new(&tool);
-                cmd.arg("-Zself-profile-events=all")
-                    .arg("-Zself-profile=Zsp")
-                    .args(&args);
+                cmd.arg("-Zself-profile=Zsp").args(&args);
 
                 run_with_determinism_env(cmd);
             }
