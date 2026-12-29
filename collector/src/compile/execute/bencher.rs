@@ -8,10 +8,10 @@ use crate::compile::execute::{
     DeserializeStatError, PerfTool, ProcessOutputData, Processor, Retry, SelfProfileFiles, Stats,
     rustc,
 };
-use crate::self_profile::SelfProfileId;
+use crate::self_profile::BenchmarkResultId;
 use crate::toolchain::Toolchain;
 use crate::utils::git::get_rustc_perf_commit;
-use crate::{CollectorCtx, SelfProfileStorage};
+use crate::{CollectorCtx, ExtendedProfileStorage};
 use database::CollectionId;
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
@@ -46,7 +46,7 @@ pub struct BenchProcessor<'a> {
     artifact: &'a database::ArtifactId,
     collector_ctx: &'a CollectorCtx,
     is_first_collection: bool,
-    self_profile_storage: Option<&'a dyn SelfProfileStorage>,
+    self_profile_storage: Option<&'a dyn ExtendedProfileStorage>,
     tries: u8,
     self_profiles: Vec<RecordedSelfProfile>,
     rustc_perf_version: String,
@@ -58,7 +58,7 @@ impl<'a> BenchProcessor<'a> {
         benchmark: &'a BenchmarkName,
         artifact: &'a database::ArtifactId,
         collector_ctx: &'a CollectorCtx,
-        self_profile_storage: Option<&'a dyn SelfProfileStorage>,
+        self_profile_storage: Option<&'a dyn ExtendedProfileStorage>,
     ) -> Self {
         // Check we have `perf` or (`xperf.exe` and `tracelog.exe`)  available.
         if cfg!(unix) {
@@ -258,7 +258,7 @@ impl Processor for BenchProcessor<'_> {
                         log::error!("Failed to store self-profile result: {error:?}");
                     }
 
-                    let id = SelfProfileId {
+                    let id = BenchmarkResultId {
                         artifact_id: self.collector_ctx.artifact_id.clone(),
                         benchmark: self.benchmark.clone(),
                         profile: profile.profile,

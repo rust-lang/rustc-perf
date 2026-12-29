@@ -68,8 +68,8 @@ use collector::toolchain::{
 use collector::utils::cachegrind::cachegrind_diff;
 use collector::utils::{is_installed, wait_for_future};
 use collector::{
-    CollectorCtx, CollectorStepBuilder, LocalSelfProfileStorage, S3SelfProfileStorage,
-    SelfProfileStorage, command_output, utils,
+    CollectorCtx, CollectorStepBuilder, ExtendedProfileStorage, LocalExtendedProfileStorage,
+    S3SelfProfileStorage, command_output, utils,
 };
 use database::{
     ArtifactId, ArtifactIdNumber, BenchmarkJob, BenchmarkJobConclusion, CollectorConfig, Commit,
@@ -160,7 +160,7 @@ struct CompileBenchmarkConfig {
     scenarios: Vec<Scenario>,
     backends: Vec<CodegenBackend>,
     iterations: Option<usize>,
-    self_profile_storage: Option<Box<dyn SelfProfileStorage>>,
+    self_profile_storage: Option<Box<dyn ExtendedProfileStorage>>,
     bench_rustc: bool,
     targets: Vec<Target>,
     frontend_threads_config: FrontendThreadsConfig,
@@ -1154,7 +1154,7 @@ fn main_result() -> anyhow::Result<i32> {
                 backends,
                 iterations: Some(iterations),
                 self_profile_storage: if self_profile.self_profile {
-                    Some(Box::new(LocalSelfProfileStorage::default_path()))
+                    Some(Box::new(LocalExtendedProfileStorage::default_path()))
                 } else {
                     None
                 },

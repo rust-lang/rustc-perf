@@ -4,7 +4,7 @@ use crate::load::SiteCtxt;
 use crate::self_profile::fetch_self_profile;
 use crate::server::{Response, ResponseHeaders, maybe_compressed_response};
 use brotli::enc::BrotliEncoderParams;
-use collector::SelfProfileId;
+use collector::BenchmarkResultId;
 use collector::compile::benchmark::BenchmarkName;
 use database::{ArtifactId, Profile};
 use database::{CodegenBackend, Target, selector};
@@ -190,7 +190,7 @@ fn get_self_profile_id(
     backend: &str,
     target: &str,
     frontend_threads: &str,
-) -> anyhow::Result<SelfProfileId> {
+) -> anyhow::Result<BenchmarkResultId> {
     let profile = profile
         .parse::<Profile>()
         .map_err(|e| anyhow::anyhow!("Cannot parse profile: {e}"))?;
@@ -214,7 +214,7 @@ fn get_self_profile_id(
         r#type: CommitType::Master,
     });
 
-    Ok(SelfProfileId {
+    Ok(BenchmarkResultId {
         artifact_id,
         benchmark,
         profile,

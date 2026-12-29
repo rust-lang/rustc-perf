@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::str::FromStr;
 use std::sync::Arc;
 
-use collector::{Bound, SelfProfileId};
+use collector::{BenchmarkResultId, Bound};
 
 use crate::api::detail_sections::CompilationSections;
 use crate::api::graphs::GraphKind;
@@ -103,7 +103,7 @@ pub async fn handle_compile_detail_sections(
         target: Target,
         frontend_threads: FrontendThreads,
     ) -> Option<CompilationSections> {
-        let id = SelfProfileId {
+        let id = BenchmarkResultId {
             artifact_id: aid,
             benchmark: benchmark.into(),
             profile,

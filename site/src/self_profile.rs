@@ -7,7 +7,7 @@ use crate::api::{ServerResult, self_profile};
 use crate::load::SiteCtxt;
 use analyzeme::ProfilingData;
 use anyhow::Context;
-use collector::SelfProfileId;
+use collector::BenchmarkResultId;
 use lru::LruCache;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
@@ -96,7 +96,7 @@ impl SelfProfileCacheStats {
 /// page, but the post-processed results aren't very large in memory (~50 KiB), so it makes sense
 /// to cache them.
 pub struct SelfProfileCache {
-    profiles: LruCache<SelfProfileId, SelfProfileWithAnalysis>,
+    profiles: LruCache<BenchmarkResultId, SelfProfileWithAnalysis>,
     stats: SelfProfileCacheStats,
 }
 
@@ -112,7 +112,7 @@ impl SelfProfileCache {
         &self.stats
     }
 
-    pub fn get(&mut self, key: &SelfProfileId) -> Option<SelfProfileWithAnalysis> {
+    pub fn get(&mut self, key: &BenchmarkResultId) -> Option<SelfProfileWithAnalysis> {
         match self.profiles.get(key) {
             Some(value) => {
                 self.stats.hit();
@@ -125,7 +125,7 @@ impl SelfProfileCache {
         }
     }
 
-    pub fn insert(&mut self, key: SelfProfileId, profile: SelfProfileWithAnalysis) {
+    pub fn insert(&mut self, key: BenchmarkResultId, profile: SelfProfileWithAnalysis) {
         self.profiles.put(key, profile);
     }
 }
@@ -139,7 +139,7 @@ pub struct SelfProfileWithAnalysis {
 
 async fn download_and_analyze_self_profile(
     ctxt: &SiteCtxt,
-    id: SelfProfileId,
+    id: BenchmarkResultId,
     metric: Option<f64>,
 ) -> ServerResult<SelfProfileWithAnalysis> {
     let profiling_data = ctxt
@@ -229,7 +229,7 @@ fn compute_compilation_sections(profile: &ProfilingData) -> Vec<CompilationSecti
 
 pub(crate) async fn fetch_self_profile(
     ctxt: &SiteCtxt,
-    id: SelfProfileId,
+    id: BenchmarkResultId,
     metric: Option<f64>,
 ) -> ServerResult<SelfProfileWithAnalysis> {
     let cache_result = ctxt.self_profile_cache.lock().get(&id);

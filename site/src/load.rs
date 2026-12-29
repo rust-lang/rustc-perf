@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use crate::self_profile::SelfProfileCache;
 use collector::compile::benchmark::category::Category;
-use collector::{Bound, MasterCommit, SelfProfileStorage};
+use collector::{Bound, ExtendedProfileStorage, MasterCommit};
 pub use database::{ArtifactId, Benchmark, Commit};
 use database::{Pool, Target};
 
@@ -102,7 +102,7 @@ pub struct SiteCtxt {
     /// Cache for self profile data
     pub self_profile_cache: Mutex<SelfProfileCache>,
     /// Resolver for fetching self-profile data
-    pub self_profile_storage: Box<dyn SelfProfileStorage + Send + Sync>,
+    pub self_profile_storage: Box<dyn ExtendedProfileStorage + Send + Sync>,
     /// Database connection pool
     pub pool: Pool,
 }
@@ -128,7 +128,7 @@ impl SiteCtxt {
     /// Initialize `SiteCtxt` from database url
     pub async fn from_db_url(
         db_url: &str,
-        self_profile_storage: Box<dyn SelfProfileStorage + Send + Sync>,
+        self_profile_storage: Box<dyn ExtendedProfileStorage + Send + Sync>,
     ) -> anyhow::Result<Self> {
         let pool = Pool::open(db_url);
 
