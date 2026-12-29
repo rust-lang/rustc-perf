@@ -49,6 +49,7 @@ pub const ENUM_STRESS: &str = "enum-stress";
 pub const MIR_PATCH_STRESS: &str = "mir-patch-stress";
 pub const NALGEBRA_0_33_0: &str = "nalgebra-0.33.0";
 pub const NALGEBRA_0_33_0_OLD_SOLVER: &str = "nalgebra-0.33.0-old-solver";
+pub const NESTED_CLOSURE_OUTLIVES: &str = "nested-closure-outlives";
 pub const TRAIT_SOLVER_STRESS: &str = "trait-solver-stress";
 pub const PROJECTION_CACHING: &str = "projection-caching";
 pub const REGEX_AUTOMATA_0_4_8: &str = "regex-automata-0.4.8";
