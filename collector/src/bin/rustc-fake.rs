@@ -229,6 +229,9 @@ fn main() {
 
             "SelfProfile" => {
                 let mut cmd = Command::new(&tool);
+                if let Ok(env) = std::env::var("SELF_PROFILE_EVENTS") {
+                    cmd.arg(format!("-Zself-profile-events={env}"));
+                }
                 cmd.arg("-Zself-profile=Zsp").args(&args);
 
                 run_with_determinism_env(cmd);
