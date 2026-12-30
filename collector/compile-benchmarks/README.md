@@ -124,8 +124,10 @@ compiler in interesting ways.
   ([trait-system-refactor-initiative#267](https://github.com/rust-lang/trait-system-refactor-initiative/issues/267)),
   a nested param-env projection blowup addressed by
   ([rust-lang/rust#158643](https://github.com/rust-lang/rust/pull/158643)),
-  and deeply nested associated-type alias cycles
-  ([rust-lang/rust#158176](https://github.com/rust-lang/rust/issues/158176)).
+  a deeply nested associated-type alias cycle
+  ([rust-lang/rust#158176](https://github.com/rust-lang/rust/issues/158176)),
+  and a nested goals blowup
+  ([rust-lang/rust#161748](https://github.com/rust-lang/rust/issues/161748)).
 - **tt-muncher**: Calls a quadratic TT muncher macro (based on `quote::quote!`)
   with a long input, which stresses macro expansion.
 - **tuple-stress**: Contains a single array of 65,535 nested `(i32, (f64, f64,
