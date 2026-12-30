@@ -18,7 +18,7 @@ use std::env;
 use std::fs;
 use std::fs::File;
 use std::future::Future;
-use std::io::{BufReader, ErrorKind};
+use std::io::{BufReader, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{self, Command};
@@ -708,8 +708,8 @@ enum DeserializeStatError {
 pub struct ExtendedProfileData {
     // Path to a .mm_profdata file with self-profile results.
     pub self_profile_profdata_path: PathBuf,
-    // Incremental statistics parsed out of `-Zdump-mono-stats` output.
-    pub codegen_stats: Option<CodegenUnitStats>,
+    // Path to a codegen statistics file parsed out of `-Zdump-mono-stats` output.
+    pub codegen_stats_path: Option<PathBuf>,
 }
 
 fn process_stat_output(
@@ -844,7 +844,7 @@ fn process_stat_output(
         }
         _ => (None, None),
     };
-    let codegen_stats = match cgu_stats_file.map(parse_cgu_stats) {
+    let codegen_stats_path = match cgu_stats_file.map(process_cgu_stats) {
         Some(Ok(s)) => Some(s),
         Some(Err(error)) => {
             log::error!("Cannot parse CGU stats data: {error:?}");
@@ -857,7 +857,7 @@ fn process_stat_output(
         profile,
         profile_path.map(|path| ExtendedProfileData {
             self_profile_profdata_path: path,
-            codegen_stats,
+            codegen_stats_path,
         }),
     ))
 }
@@ -958,16 +958,22 @@ fn parse_self_profile(
     Ok((profile, files))
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct MonoItemStats {
     name: String,
     size_estimate: u64,
 }
 
-pub struct CodegenUnitStats {
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct CodegenStats {
     items: Vec<MonoItemStats>,
 }
 
-pub fn parse_cgu_stats(path: PathBuf) -> anyhow::Result<CodegenUnitStats> {
+/// Loads CGU statistics out of the JSON file produced by `-Zdump-mono-stats` located at `path`.
+/// The statistics are parsed, normalized into a stable format expected by rustc-perf, and then
+/// written into a new file in the same directory, from which it will be uploaded to extended
+/// profile storage.
+pub fn process_cgu_stats(path: PathBuf) -> anyhow::Result<PathBuf> {
     let start = Instant::now();
 
     #[derive(serde::Deserialize)]
@@ -976,17 +982,13 @@ pub fn parse_cgu_stats(path: PathBuf) -> anyhow::Result<CodegenUnitStats> {
         size_estimate: u64,
     }
 
+    // Load and parse the stats from rustc
     let file = BufReader::new(File::open(&path)?);
     let items: Vec<MonoItem> = serde_json::from_reader(file)
-        .with_context(|| anyhow::anyhow!("Cannot deserialize mono stats from {path:?}"))?;
+        .with_context(|| anyhow::anyhow!("Cannot deserialize codegen stats from {path:?}"))?;
 
-    // log::trace!(
-    println!(
-        "Mono stats analyze duration: {}",
-        start.elapsed().as_secs_f64()
-    );
-
-    Ok(CodegenUnitStats {
+    // Renormalize them to our expected format, to avoid any surprises
+    let stats = CodegenStats {
         items: items
             .into_iter()
             .map(|item| MonoItemStats {
@@ -994,5 +996,19 @@ pub fn parse_cgu_stats(path: PathBuf) -> anyhow::Result<CodegenUnitStats> {
                 size_estimate: item.size_estimate,
             })
             .collect(),
-    })
+    };
+
+    // Store them under a new path
+    let normalized_path = path.with_extension("normalized.json");
+    let mut file = BufWriter::new(File::create(&normalized_path)?);
+    serde_json::to_writer(&mut file, &stats)
+        .context("Cannot re-serialize normalized codegen stats")?;
+    file.flush()?;
+
+    log::trace!(
+        "Codegen stats processing duration: {}",
+        start.elapsed().as_secs_f64()
+    );
+
+    Ok(normalized_path)
 }
