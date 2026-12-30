@@ -1,12 +1,8 @@
-<script setup lang="tsx">
-import {computed, ref, h} from "vue";
+<script setup lang="ts">
+import {computed, ref} from "vue";
 import {changeUrl, getUrlParams} from "../../utils/navigation";
-import {
-  createTableData,
-  DeltaData,
-  ExtendedProfileResponse,
-  TableRowData,
-} from "./utils";
+import DeltaComponent from "./delta.vue";
+import {createTableData, ExtendedProfileResponse, TableRowData} from "./utils";
 
 const props = defineProps<{
   data: ExtendedProfileResponse;
@@ -166,47 +162,6 @@ function getHeaderClass(columnName: keyof TableRowData): string {
   return "header-sort";
 }
 
-function DeltaComponent({delta}: {delta: DeltaData | null}) {
-  if (delta === null) {
-    return <span>-</span>;
-  }
-
-  let {from, percentage, isIntegral} = delta;
-  const to = from + delta.delta;
-
-  let classes: string;
-  if (percentage > 1) {
-    classes = "positive";
-  } else if (percentage < -1) {
-    classes = "negative";
-  } else {
-    classes = "neutral";
-  }
-  if (Math.abs(delta.delta) <= 0.05) {
-    classes = "neutral";
-  }
-  let text: string;
-  if (isIntegral) {
-    text = delta.delta.toString();
-  } else {
-    text = delta.delta.toFixed(3);
-  }
-  if (percentage != Infinity && percentage != -Infinity) {
-    text += `(${percentage.toFixed(1)}%)`.padStart(10, " ");
-  } else {
-    text += `-`.padStart(10, " ");
-  }
-
-  const title = `${from.toFixed(3)} to ${to.toFixed(3)} ≈ ${delta.delta.toFixed(
-    3
-  )}`;
-  return (
-    <span class={classes} title={title}>
-      {text}
-    </span>
-  );
-}
-
 loadSortFromUrl(getUrlParams());
 </script>
 
@@ -353,15 +308,6 @@ loadSortFromUrl(getUrlParams());
 
 <style scoped lang="scss">
 @use "./table.scss";
-
-.positive,
-.negative {
-  font-weight: bold;
-}
-
-.neutral {
-  color: var(--color-text-muted);
-}
 
 .total-row {
   font-weight: bold;
