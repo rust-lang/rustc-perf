@@ -55,7 +55,7 @@ fn create_self_profile_dir() -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_millis();
-    let name = format!("self-profile-output-{pid}-{timestamp}");
+    let name = format!("extended-profile-{pid}-{timestamp}");
 
     std::env::current_dir().unwrap().join(name)
 }
@@ -129,11 +129,24 @@ fn main() {
                     .arg(&tool)
                     .args(&args);
 
-                let prof_out_dir = create_self_profile_dir();
+                let output_dir = create_self_profile_dir();
+                let self_prof_dir = output_dir.join("self-profile");
+                let mono_prof_dir = output_dir.join("mono-items");
                 if wrapper == "PerfStatSelfProfile" {
-                    cmd.arg(format!("-Zself-profile={}", prof_out_dir.to_str().unwrap()));
-                    let _ = fs::remove_dir_all(&prof_out_dir);
-                    let _ = fs::create_dir_all(&prof_out_dir);
+                    cmd.arg(format!(
+                        "-Zself-profile={}",
+                        self_prof_dir.to_str().unwrap()
+                    ));
+                    let _ = fs::remove_dir_all(&self_prof_dir);
+                    let _ = fs::create_dir_all(&self_prof_dir);
+                    cmd.arg(format!(
+                        "-Zdump-mono-stats={}",
+                        mono_prof_dir.to_str().unwrap()
+                    ));
+                    cmd.arg("-Zdump-mono-stats-format=json");
+                    cmd.arg("-Zhuman-readable-cgu-names");
+                    let _ = fs::remove_dir_all(&mono_prof_dir);
+                    let _ = fs::create_dir_all(&mono_prof_dir);
                 }
 
                 let start = Instant::now();
@@ -142,7 +155,8 @@ fn main() {
                 print_memory();
                 print_time(dur);
                 if wrapper == "PerfStatSelfProfile" {
-                    process_self_profile_output(prof_out_dir, &expanded_args[..]);
+                    process_self_profile_output(self_prof_dir, &expanded_args[..]);
+                    process_mono_stats_output(mono_prof_dir, &expanded_args[..]);
                 }
             }
 
@@ -503,13 +517,24 @@ fn pack_args(args: Vec<OsString>) -> (Vec<OsString>, Option<tempfile::NamedTempF
 }
 
 fn process_self_profile_output(prof_out_dir: PathBuf, args: &[OsString]) {
-    let crate_name = args
-        .windows(2)
-        .find(|args| args[0] == "--crate-name")
-        .and_then(|args| args[1].to_str())
-        .expect("rustc to be invoked with crate name");
+    let crate_name = get_crate_name(args);
     println!("!self-profile-dir:{}", prof_out_dir.to_str().unwrap());
     println!("!self-profile-crate:{crate_name}");
+}
+
+fn process_mono_stats_output(mono_stats_dir: PathBuf, args: &[OsString]) {
+    let crate_name = get_crate_name(args);
+    let path = mono_stats_dir.join(format!("{crate_name}.mono_items.json"));
+    if path.is_file() {
+        println!("!mono-stats-file:{}", path.to_str().unwrap());
+    }
+}
+
+fn get_crate_name(args: &[OsString]) -> &str {
+    args.windows(2)
+        .find(|args| args[0] == "--crate-name")
+        .and_then(|args| args[1].to_str())
+        .expect("rustc to be invoked with crate name")
 }
 
 #[cfg(windows)]

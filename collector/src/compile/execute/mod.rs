@@ -16,8 +16,9 @@ use bencher::Bencher;
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::fs::File;
 use std::future::Future;
-use std::io::ErrorKind;
+use std::io::{BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{self, Command};
@@ -707,6 +708,8 @@ enum DeserializeStatError {
 pub struct ExtendedProfileData {
     // Path to a .mm_profdata file with self-profile results.
     pub self_profile_profdata_path: PathBuf,
+    // Incremental statistics parsed out of `-Zdump-mono-stats` output.
+    pub codegen_stats: Option<CodegenUnitStats>,
 }
 
 fn process_stat_output(
@@ -729,6 +732,7 @@ fn process_stat_output(
 
     let mut self_profile_dir: Option<PathBuf> = None;
     let mut self_profile_crate: Option<String> = None;
+    let mut cgu_stats_file: Option<PathBuf> = None;
     for line in stdout.lines() {
         if let Some(stripped) = line.strip_prefix("!self-profile-dir:") {
             self_profile_dir = Some(PathBuf::from(stripped));
@@ -736,6 +740,10 @@ fn process_stat_output(
         }
         if let Some(stripped) = line.strip_prefix("!self-profile-crate:") {
             self_profile_crate = Some(String::from(stripped));
+            continue;
+        }
+        if let Some(stripped) = line.strip_prefix("!mono-stats-file:") {
+            cgu_stats_file = Some(PathBuf::from(stripped));
             continue;
         }
         if let Some(counter_file) = line.strip_prefix("!counters-file:") {
@@ -836,11 +844,20 @@ fn process_stat_output(
         }
         _ => (None, None),
     };
+    let codegen_stats = match cgu_stats_file.map(parse_cgu_stats) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(error)) => {
+            log::error!("Cannot parse CGU stats data: {error:?}");
+            None
+        }
+        None => None,
+    };
     Ok((
         stats,
         profile,
         profile_path.map(|path| ExtendedProfileData {
             self_profile_profdata_path: path,
+            codegen_stats,
         }),
     ))
 }
@@ -876,7 +893,7 @@ impl Stats {
     }
 }
 
-#[derive(serde::Deserialize, Clone)]
+#[derive(Clone)]
 pub struct SelfProfileAnalysis {
     pub artifact_sizes: Vec<ArtifactSize>,
 }
@@ -939,4 +956,43 @@ fn parse_self_profile(
         (None, None)
     };
     Ok((profile, files))
+}
+
+pub struct MonoItemStats {
+    name: String,
+    size_estimate: u64,
+}
+
+pub struct CodegenUnitStats {
+    items: Vec<MonoItemStats>,
+}
+
+pub fn parse_cgu_stats(path: PathBuf) -> anyhow::Result<CodegenUnitStats> {
+    let start = Instant::now();
+
+    #[derive(serde::Deserialize)]
+    struct MonoItem {
+        name: String,
+        size_estimate: u64,
+    }
+
+    let file = BufReader::new(File::open(&path)?);
+    let items: Vec<MonoItem> = serde_json::from_reader(file)
+        .with_context(|| anyhow::anyhow!("Cannot deserialize mono stats from {path:?}"))?;
+
+    // log::trace!(
+    println!(
+        "Mono stats analyze duration: {}",
+        start.elapsed().as_secs_f64()
+    );
+
+    Ok(CodegenUnitStats {
+        items: items
+            .into_iter()
+            .map(|item| MonoItemStats {
+                name: item.name,
+                size_estimate: item.size_estimate,
+            })
+            .collect(),
+    })
 }
