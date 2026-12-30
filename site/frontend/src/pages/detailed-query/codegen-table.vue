@@ -19,8 +19,8 @@ const baselineItemMap: ComputedRef<Map<string, MonoItem>> = computed(
       (props.data.codegen_stats_baseline?.items ?? []).map((i) => [i.name, i])
     )
 );
-const items = computed(() => {
-  const items = props.data.codegen_stats.items;
+const sortedMonoItems = computed(() => {
+  const items = [...props.data.codegen_stats.items];
   items.sort((a, b) => a.name.localeCompare(b.name));
   return items;
 });
@@ -52,7 +52,7 @@ function computeDiff(
       </tr>
     </thead>
     <tbody>
-      <tr v-for="item in items" :key="item.name">
+      <tr v-for="item in sortedMonoItems" :key="item.name">
         <td>{{ item.name }}</td>
         <td>{{ item.size_estimate }}</td>
         <td v-if="hasBaseline">
