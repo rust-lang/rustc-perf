@@ -6,7 +6,7 @@ import {SELF_PROFILE_DATA_URL} from "../../urls";
 import {openTraceInPerfetto} from "../../perfetto";
 import {
   Selector,
-  SelfProfileResponse,
+  ExtendedProfileResponse,
   createTitleData,
   createDownloadLinksData,
   createArtifactData,
@@ -14,10 +14,12 @@ import {
 import {Profile} from "../compare/compile/common";
 import TabComponent from "../../components/tab.vue";
 import QueryTable from "./query-table.vue";
+import CodegenTable from "./codegen-table.vue";
 
 const loading = ref(true);
-const data: Ref<SelfProfileResponse | null> = ref(null);
+const data: Ref<ExtendedProfileResponse | null> = ref(null);
 const selector: Ref<Selector | null> = ref(null);
+
 // Computed properties for UI data
 const titleData = computed(() => createTitleData(selector.value));
 const downloadLinksData = computed(() =>
@@ -65,7 +67,7 @@ async function loadData() {
   };
   selector.value = currentSelector;
 
-  const response = await postMsgpack<SelfProfileResponse>(
+  const response = await postMsgpack<ExtendedProfileResponse>(
     SELF_PROFILE_DATA_URL,
     currentSelector
   );
@@ -75,6 +77,7 @@ async function loadData() {
 
 enum Tab {
   Queries = "queries",
+  CodegenUnits = "codegen-units",
 }
 
 const activeTab: Ref<Tab> = ref(Tab.Queries);
@@ -186,6 +189,12 @@ loadData();
           :selected="activeTab === Tab.Queries"
           @click="activeTab = Tab.Queries"
         ></TabComponent>
+        <TabComponent
+          tooltip="Statistics of codegen units and mono item placement."
+          title="Codegen units"
+          :selected="activeTab === Tab.CodegenUnits"
+          @click="activeTab = Tab.CodegenUnits"
+        ></TabComponent>
       </div>
       <template v-if="activeTab === Tab.Queries">
         <QueryTable
@@ -193,6 +202,12 @@ loadData();
           :data="data"
           :scenario="selector.scenario"
         ></QueryTable>
+      </template>
+      <template v-if="activeTab === Tab.CodegenUnits">
+        <CodegenTable
+          v-if="data !== null && selector !== null"
+          :data="data"
+        ></CodegenTable>
       </template>
     </div>
   </div>

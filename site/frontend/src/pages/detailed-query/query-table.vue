@@ -4,12 +4,12 @@ import {changeUrl, getUrlParams} from "../../utils/navigation";
 import {
   createTableData,
   DeltaData,
-  SelfProfileResponse,
+  ExtendedProfileResponse,
   TableRowData,
 } from "./utils";
 
 const props = defineProps<{
-  data: SelfProfileResponse;
+  data: ExtendedProfileResponse;
   scenario: string;
 }>();
 
@@ -221,7 +221,7 @@ loadSortFromUrl(getUrlParams());
   </p>
   <p>Executions do not include cached executions.</p>
 
-  <table>
+  <table class="data-table">
     <thead>
       <tr id="table-header">
         <th :class="getHeaderClass('label')">
@@ -352,13 +352,7 @@ loadSortFromUrl(getUrlParams());
 </template>
 
 <style scoped lang="scss">
-table {
-  border-collapse: collapse;
-}
-
-thead th {
-  padding-left: 1em;
-}
+@use "./table.scss";
 
 .positive,
 .negative {
@@ -374,22 +368,6 @@ thead th {
   background-color: var(--color-surface-muted) !important;
   border-top: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
-}
-
-#primary-table td,
-#primary-table th {
-  padding-left: 1.5em;
-  white-space: pre;
-}
-
-// All columns except the first one (label) contain numbers
-#primary-table td:not(:first-child),
-#table-header th:not(:first-child) {
-  text-align: right;
-}
-
-#primary-table tr:nth-child(2n + 1) {
-  background-color: var(--color-surface-subtle);
 }
 
 #primary-table tr:nth-child(1) {
