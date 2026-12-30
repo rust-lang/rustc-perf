@@ -1,10 +1,11 @@
-use crate::api::self_profile::ArtifactSizeDelta;
+use crate::api::self_profile::{ArtifactSizeDelta, CodegenStatsResponse, MonoItemStats};
 use crate::api::{ServerResult, self_profile, self_profile_processed, self_profile_raw};
 use crate::load::SiteCtxt;
 use crate::self_profile::fetch_self_profile;
 use crate::server::{Response, ResponseHeaders, maybe_compressed_response};
 use brotli::enc::BrotliEncoderParams;
 use collector::compile::benchmark::BenchmarkName;
+use collector::compile::execute::CodegenStats;
 use collector::{BenchmarkResultId, SelfProfileRecord};
 use database::{ArtifactId, Profile};
 use database::{CodegenBackend, Target, selector};
@@ -465,7 +466,7 @@ pub async fn handle_self_profile(
     }
     let mut cpu_response = cpu_responses.remove(0).series;
 
-    let mut self_profile = {
+    let mut extended_profile = {
         let id = get_self_profile_id(
             benchmark.as_str(),
             &match commits.first().unwrap().clone() {
@@ -481,7 +482,7 @@ pub async fn handle_self_profile(
         .map_err(|e| e.to_string())?;
         fetch_self_profile(ctxt, id, cpu_response.next().unwrap().1).await?
     };
-    let base_self_profile = match commits.get(1) {
+    let base_extended_profile = match commits.get(1) {
         Some(aid) => {
             let id = get_self_profile_id(
                 benchmark.as_str(),
@@ -501,19 +502,38 @@ pub async fn handle_self_profile(
         None => None,
     };
     add_uninvoked_base_profile_queries(
-        &mut self_profile.self_profile,
-        base_self_profile.as_ref().map(|p| &p.self_profile),
+        &mut extended_profile.self_profile,
+        base_extended_profile.as_ref().map(|p| &p.self_profile),
     );
 
     let base_profile_delta = get_self_profile_delta(
-        &self_profile.self_profile,
-        base_self_profile.as_ref().map(|p| &p.self_profile),
-        &self_profile.self_profile_analysis,
-        base_self_profile.as_ref().map(|p| &p.self_profile_analysis),
+        &extended_profile.self_profile,
+        base_extended_profile.as_ref().map(|p| &p.self_profile),
+        &extended_profile.self_profile_analysis,
+        base_extended_profile
+            .as_ref()
+            .map(|p| &p.self_profile_analysis),
     );
+
+    fn codegen_stats_to_api(stats: CodegenStats) -> CodegenStatsResponse {
+        CodegenStatsResponse {
+            items: stats
+                .items
+                .into_iter()
+                .map(|item| MonoItemStats {
+                    name: item.name,
+                    size_estimate: item.size_estimate,
+                })
+                .collect(),
+        }
+    }
 
     Ok(self_profile::Response {
         base_profile_delta,
-        profile: self_profile.self_profile,
+        profile: extended_profile.self_profile,
+        codegen_stats: extended_profile.codegen_stats.map(codegen_stats_to_api),
+        codegen_stats_baseline: base_extended_profile
+            .and_then(|p| p.codegen_stats)
+            .map(codegen_stats_to_api),
     })
 }

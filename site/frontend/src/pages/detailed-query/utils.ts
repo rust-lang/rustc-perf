@@ -49,7 +49,18 @@ export interface ProfileData {
 
 export interface SelfProfileResponse {
   profile: ProfileData;
-  base_profile_delta?: ProfileDataDelta;
+  base_profile_delta: ProfileDataDelta | null;
+  codegen_stats: CodegenStats | null;
+  codegen_stats_baseline: CodegenStats | null;
+}
+
+export interface MonoItem {
+  name: string;
+  size_estimate: number;
+}
+
+export interface CodegenStats {
+  items: MonoItem[];
 }
 
 export interface ProfileDataDelta {

@@ -960,13 +960,13 @@ fn parse_self_profile(
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct MonoItemStats {
-    name: String,
-    size_estimate: u64,
+    pub name: String,
+    pub size_estimate: u64,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct CodegenStats {
-    items: Vec<MonoItemStats>,
+    pub items: Vec<MonoItemStats>,
 }
 
 /// Loads CGU statistics out of the JSON file produced by `-Zdump-mono-stats` located at `path`.
