@@ -71,7 +71,7 @@ pub async fn handle_self_profile_processed_download(
             }
         };
         let data = match SelfProfileRecord::new(id)
-            .load(ctxt.self_profile_storage.as_ref())
+            .load(ctxt.extended_profile_storage.as_ref())
             .await
         {
             Ok(Some(data)) => data,
@@ -113,7 +113,7 @@ pub async fn handle_self_profile_processed_download(
             }
         };
         match SelfProfileRecord::new(id)
-            .load(ctxt.self_profile_storage.as_ref())
+            .load(ctxt.extended_profile_storage.as_ref())
             .await
         {
             Ok(Some(data)) => data,
@@ -365,7 +365,7 @@ pub async fn handle_self_profile_raw_download(
         }
     };
     let record = SelfProfileRecord::new(id);
-    let bytes = match ctxt.self_profile_storage.load(record.path()).await {
+    let bytes = match ctxt.extended_profile_storage.load(record.path()).await {
         Ok(Some(bytes)) => bytes,
         Ok(None) => {
             let mut resp = http::Response::new("Cannot find self-profile data".into());
@@ -501,19 +501,19 @@ pub async fn handle_self_profile(
         None => None,
     };
     add_uninvoked_base_profile_queries(
-        &mut self_profile.profile,
-        base_self_profile.as_ref().map(|p| &p.profile),
+        &mut self_profile.self_profile,
+        base_self_profile.as_ref().map(|p| &p.self_profile),
     );
 
     let base_profile_delta = get_self_profile_delta(
-        &self_profile.profile,
-        base_self_profile.as_ref().map(|p| &p.profile),
-        &self_profile.profiling_data,
-        base_self_profile.as_ref().map(|p| &p.profiling_data),
+        &self_profile.self_profile,
+        base_self_profile.as_ref().map(|p| &p.self_profile),
+        &self_profile.self_profile_analysis,
+        base_self_profile.as_ref().map(|p| &p.self_profile_analysis),
     );
 
     Ok(self_profile::Response {
         base_profile_delta,
-        profile: self_profile.profile,
+        profile: self_profile.self_profile,
     })
 }

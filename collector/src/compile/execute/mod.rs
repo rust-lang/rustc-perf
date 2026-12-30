@@ -958,13 +958,13 @@ fn parse_self_profile(
     Ok((profile, files))
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct MonoItemStats {
     name: String,
     size_estimate: u64,
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct CodegenStats {
     items: Vec<MonoItemStats>,
 }

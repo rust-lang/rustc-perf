@@ -145,7 +145,7 @@ impl Server {
 
         // Stores cache hits and misses of the self profile cache
         {
-            let cache = ctxt.self_profile_cache.lock();
+            let cache = ctxt.extended_profile_cache.lock();
             let self_profile_stats = cache.get_stats();
             let self_profile_cache_hits = prometheus::IntGauge::new(
                 "rustc_perf_queue_self_profile_cache_hits",
