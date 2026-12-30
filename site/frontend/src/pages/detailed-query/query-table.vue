@@ -382,6 +382,12 @@ thead th {
   white-space: pre;
 }
 
+// All columns except the first one (label) contain numbers
+#primary-table td:not(:first-child),
+#table-header th:not(:first-child) {
+  text-align: right;
+}
+
 #primary-table tr:nth-child(2n + 1) {
   background-color: var(--color-surface-subtle);
 }
