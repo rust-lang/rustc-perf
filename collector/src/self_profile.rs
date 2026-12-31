@@ -1,5 +1,4 @@
 use crate::compile::benchmark::BenchmarkName;
-use crate::compile::execute::SelfProfileFiles;
 use analyzeme::ProfilingData;
 use anyhow::Context;
 use database::{ArtifactId, CodegenBackend, FrontendThreads, Profile, Scenario, Target};
@@ -10,12 +9,9 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::Instant;
 
-/// Identifies a self-profile archive. Provides a single location to write the archive to.
-///
-/// However, this struct provides several paths for possible archive locations to support
-/// already recorded profiles. Currently works for `/<frontend_threads>/` part only.
+/// Uniquely identifies a specific test case benchmarked against a given artifact (rustc version).
 #[derive(Debug, Hash, PartialEq, Eq, Clone)]
-pub struct SelfProfileId {
+pub struct BenchmarkResultId {
     pub artifact_id: ArtifactId,
     pub benchmark: BenchmarkName,
     pub target: Target,
@@ -25,9 +21,9 @@ pub struct SelfProfileId {
     pub frontend_threads: FrontendThreads,
 }
 
-impl SelfProfileId {
-    // self-profile/<artifact id>/<benchmark>/<target>/<backend>/<profile>/<scenario>
-    fn base_path(&self) -> PathBuf {
+impl BenchmarkResultId {
+    // self-profile/<artifact id>/<benchmark>/<target>/<backend>/<profile>/<scenario>/<frontend-thread>
+    fn relative_path(&self) -> PathBuf {
         let artifact_name = match &self.artifact_id {
             ArtifactId::Commit(c) => &c.sha,
             ArtifactId::Tag(name) => name,
@@ -39,64 +35,70 @@ impl SelfProfileId {
             .join(self.backend.to_string())
             .join(self.profile.to_string())
             .join(self.scenario.to_id())
-    }
-
-    fn relative_file_path_to_read_variants(&self) -> Vec<PathBuf> {
-        // Older profiles were stored without the `frontend_threads` part
-        let secondary = self.base_path().join("self-profile.mm_profdata.sz");
-        vec![self.relative_file_path_to_write(), secondary]
-    }
-
-    // <base_path>/<frontend_threads>/self-profile.mm_profdata.sz
-    fn relative_file_path_to_write(&self) -> PathBuf {
-        self.base_path()
             .join(format!("frontend_threads_{}", self.frontend_threads.0))
-            .join("self-profile.mm_profdata.sz")
     }
 }
 
-pub trait SelfProfileStorage {
-    /// Store a self-profile with the given ID.
-    fn store(
-        &self,
-        id: SelfProfileId,
-        files: SelfProfileFiles,
-    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>;
+pub struct SelfProfileRecord {
+    id: BenchmarkResultId,
+}
 
-    /// Load self-profile data with the given ID.
-    /// Returns `None` if data for the ID was not found.
-    fn load(
-        &self,
-        id: SelfProfileId,
-    ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<analyzeme::ProfilingData>>> + Send>>
-    {
-        let fut = self.load_raw(id);
-        Box::pin(async move {
-            let Some(data) = fut.await? else {
-                return Ok(None);
-            };
-            Ok(Some(ProfilingData::from_paged_buffer(data, None).map_err(
-                |e| anyhow::anyhow!("Cannot parse self-profile data: {e}"),
-            )?))
-        })
+impl SelfProfileRecord {
+    pub fn new(id: BenchmarkResultId) -> Self {
+        Self { id }
     }
 
-    /// Load the raw byte data of the self-profile with the given ID.
-    /// Returns `None` if data for the ID was not found.
-    ///
-    /// It's this function's responsibility to run through possible read path variants
-    #[allow(clippy::type_complexity)]
-    fn load_raw(
+    pub fn store(
+        self,
+        storage: &dyn ExtendedProfileStorage,
+        data: PathBuf,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
+        let path = self.path();
+        storage.store(path, data)
+    }
+
+    pub async fn load(
         &self,
-        id: SelfProfileId,
+        storage: &(dyn ExtendedProfileStorage + Sync),
+    ) -> anyhow::Result<Option<ProfilingData>> {
+        let data = storage.load(self.path()).await?;
+        let Some(data) = data else {
+            return Ok(None);
+        };
+        let data = ProfilingData::from_paged_buffer(data, None)
+            .map_err(|e| anyhow::anyhow!("Cannot parse self-profile data: {e}"))?;
+        Ok(Some(data))
+    }
+
+    pub fn path(&self) -> PathBuf {
+        self.id.relative_path().join("self-profile.mm_profdata.sz")
+    }
+}
+
+/// Provides read-write access to storage of detailed compilation profiling data, produced by
+/// `-Zself-profile` or other rustc flags.
+pub trait ExtendedProfileStorage {
+    /// Store extended profile stored at `data` under the given `path`.
+    fn store(
+        &self,
+        path: PathBuf,
+        data: PathBuf,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>>;
+
+    /// Load extended profile data from the given `path`.
+    /// Returns `None` if data for the path was not found.
+    #[expect(clippy::type_complexity)]
+    fn load(
+        &self,
+        path: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send>>;
 }
 
-pub struct LocalSelfProfileStorage {
+pub struct LocalExtendedProfileStorage {
     directory: PathBuf,
 }
 
-impl LocalSelfProfileStorage {
+impl LocalExtendedProfileStorage {
     pub fn new(dir: &Path) -> Self {
         Self {
             directory: dir.to_owned(),
@@ -105,56 +107,41 @@ impl LocalSelfProfileStorage {
 
     /// Create local self-profile storage located at a local path on disk.
     pub fn default_path() -> Self {
-        Self::new(Path::new("self-profile-storage"))
+        Self::new(Path::new("profile-storage"))
     }
 
-    fn path_to_write(&self, id: &SelfProfileId) -> PathBuf {
-        self.directory.join(id.relative_file_path_to_write())
-    }
-
-    fn path_to_read_variants(&self, id: &SelfProfileId) -> Vec<PathBuf> {
-        id.relative_file_path_to_read_variants()
-            .into_iter()
-            .map(|p| self.directory.join(p))
-            .collect()
+    fn path(&self, path: &Path) -> PathBuf {
+        self.directory.join(path)
     }
 }
 
-impl SelfProfileStorage for LocalSelfProfileStorage {
+impl ExtendedProfileStorage for LocalExtendedProfileStorage {
     fn store(
         &self,
-        id: SelfProfileId,
-        files: SelfProfileFiles,
+        path: PathBuf,
+        data: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
-        let path = self.path_to_write(&id);
+        let path = self.path(&path);
         Box::pin(async move {
             tokio::fs::create_dir_all(path.parent().unwrap()).await?;
-            match files {
-                SelfProfileFiles::Eight { file } => {
-                    tokio::fs::copy(&file, &path).await?;
-                }
-            }
-
+            tokio::fs::copy(&data, &path).await?;
             Ok(())
         })
     }
 
-    fn load_raw(
+    fn load(
         &self,
-        id: SelfProfileId,
+        path: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send>> {
-        let path_variants = self.path_to_read_variants(&id);
+        let path = self.path(&path);
         Box::pin(async move {
-            for path in path_variants {
-                if !path.is_file() {
-                    continue;
-                }
-                let data = tokio::fs::read(&path).await.with_context(|| {
-                    anyhow::anyhow!("Cannot read self-profile data from {}", path.display())
-                })?;
-                return Ok(Some(data));
+            if !path.is_file() {
+                return Ok(None);
             }
-            Ok(None)
+            let data = tokio::fs::read(&path).await.with_context(|| {
+                anyhow::anyhow!("Cannot read self-profile data from {}", path.display())
+            })?;
+            Ok(Some(data))
         })
     }
 }
@@ -213,11 +200,11 @@ impl S3SelfProfileStorage {
     }
 }
 
-impl SelfProfileStorage for S3SelfProfileStorage {
+impl ExtendedProfileStorage for S3SelfProfileStorage {
     fn store(
         &self,
-        _id: SelfProfileId,
-        _files: SelfProfileFiles,
+        _path: PathBuf,
+        _data: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
         #[cfg(feature = "s3-sdk")]
         {
@@ -225,42 +212,36 @@ impl SelfProfileStorage for S3SelfProfileStorage {
 
             let ctx = self.write_ctx.clone();
             Box::pin(async move {
-                let file_path = _id.relative_file_path_to_write();
-                let compressed = match _files {
-                    SelfProfileFiles::Eight { file } => {
-                        let start = Instant::now();
-                        let data = tokio::fs::read(file)
-                            .await
-                            .context("cannot read self-profile data")?;
-                        log::trace!(
-                            "Read self-profile duration: {}, size: {}",
-                            start.elapsed().as_secs_f64(),
-                            data.len()
-                        );
-                        let start = Instant::now();
+                let start = Instant::now();
+                let data = tokio::fs::read(&_data)
+                    .await
+                    .context("cannot read self-profile data")?;
+                log::trace!(
+                    "Read self-profile duration: {}, size: {}",
+                    start.elapsed().as_secs_f64(),
+                    data.len()
+                );
+                let start = Instant::now();
 
-                        // This is synchronous and blocks the event loop, so we should do it on a
-                        // worker thread
-                        let compressed = tokio::task::spawn_blocking(move || {
-                            let mut data = snap::read::FrameEncoder::new(&data[..]);
-                            let mut compressed = Vec::new();
+                // This is synchronous and blocks the event loop, so we should do it on a
+                // worker thread
+                let compressed = tokio::task::spawn_blocking(move || {
+                    let mut data = snap::read::FrameEncoder::new(&data[..]);
+                    let mut compressed = Vec::new();
 
-                            data.read_to_end(&mut compressed)
-                                .context("cannot compress self-profile data")?;
-                            anyhow::Ok(compressed)
-                        })
-                        .await??;
+                    data.read_to_end(&mut compressed)
+                        .context("cannot compress self-profile data")?;
+                    anyhow::Ok(compressed)
+                })
+                .await??;
 
-                        log::trace!(
-                            "Compress self-profile duration: {}, size: {}",
-                            start.elapsed().as_secs_f64(),
-                            compressed.len()
-                        );
-                        compressed
-                    }
-                };
+                log::trace!(
+                    "Compress self-profile duration: {}, size: {}",
+                    start.elapsed().as_secs_f64(),
+                    compressed.len()
+                );
 
-                log::info!("Uploading self-profile to {}", file_path.display());
+                log::info!("Uploading self-profile to {}", _path.display());
 
                 let start = Instant::now();
                 let mut attributes = object_store::Attributes::new();
@@ -270,7 +251,7 @@ impl SelfProfileStorage for S3SelfProfileStorage {
                 );
                 ctx.client
                     .put_opts(
-                        &object_store::path::Path::parse(file_path.to_str().unwrap()).unwrap(),
+                        &object_store::path::Path::parse(_path.to_str().unwrap()).unwrap(),
                         object_store::PutPayload::from(compressed),
                         object_store::PutOptions {
                             mode: object_store::PutMode::Overwrite,
@@ -292,68 +273,59 @@ impl SelfProfileStorage for S3SelfProfileStorage {
         panic!("S3 upload is not enabled, compile `collector` with the `s3-sdk` feature enabled.");
     }
 
-    fn load_raw(
+    fn load(
         &self,
-        id: SelfProfileId,
+        path: PathBuf,
     ) -> Pin<Box<dyn Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send>> {
-        let path_variants = id.relative_file_path_to_read_variants();
-        let url_variants: Vec<_> = path_variants
-            .iter()
-            .map(|p| {
-                format!(
-                    "https://perf-data.rust-lang.org/{}",
-                    p.to_str().expect("Non UTF-8 path used for self-profile")
-                )
-            })
-            .collect();
+        let url = format!(
+            "https://perf-data.rust-lang.org/{}",
+            path.to_str()
+                .expect("Non UTF-8 path used for extended profile")
+        );
         Box::pin(async move {
-            for url in url_variants {
-                log::trace!("Downloading {url}");
-                let start = Instant::now();
-                let resp = match reqwest::get(&url).await {
-                    Ok(r) => r,
-                    Err(e) => return Err(anyhow::anyhow!("{e:?}")),
-                };
+            log::trace!("Downloading {url}");
+            let start = Instant::now();
+            let resp = match reqwest::get(&url).await {
+                Ok(r) => r,
+                Err(e) => return Err(anyhow::anyhow!("{e:?}")),
+            };
 
-                if !resp.status().is_success() {
-                    // Hitting an unknown path is returned as forbidden
-                    if resp.status() == StatusCode::FORBIDDEN {
-                        continue;
-                    }
-                    return Err(anyhow::anyhow!(
-                        "Upstream status {:?} is not successful.\nurl={url}",
-                        resp.status(),
-                    ));
+            if !resp.status().is_success() {
+                // Hitting an unknown path is returned as forbidden
+                if resp.status() == StatusCode::FORBIDDEN {
+                    return Ok(None);
                 }
-
-                let compressed = match resp.bytes().await {
-                    Ok(b) => b,
-                    Err(e) => {
-                        return Err(anyhow::anyhow!("Could not download from upstream: {e:?}"));
-                    }
-                };
-
-                log::trace!(
-                    "downloaded {} bytes in {:?}",
-                    compressed.len(),
-                    start.elapsed()
-                );
-
-                // The decompression is blocking, so we should not do it in the async task directly
-                let data = tokio::task::spawn_blocking(move || {
-                    let mut data = Vec::new();
-                    match snap::read::FrameDecoder::new(Cursor::new(compressed))
-                        .read_to_end(&mut data)
-                    {
-                        Ok(_) => Ok(data),
-                        Err(e) => Err(anyhow::anyhow!("Could not decode self-profile data: {e:?}")),
-                    }
-                })
-                .await??;
-
-                return Ok(Some(data));
+                return Err(anyhow::anyhow!(
+                    "Upstream status {:?} is not successful.\nurl={url}",
+                    resp.status(),
+                ));
             }
-            Ok(None)
+
+            let compressed = match resp.bytes().await {
+                Ok(b) => b,
+                Err(e) => {
+                    return Err(anyhow::anyhow!("Could not download from upstream: {e:?}"));
+                }
+            };
+
+            log::trace!(
+                "downloaded {} bytes in {:?}",
+                compressed.len(),
+                start.elapsed()
+            );
+
+            // The decompression is blocking, so we should not do it in the async task directly
+            let data = tokio::task::spawn_blocking(move || {
+                let mut data = Vec::new();
+                match snap::read::FrameDecoder::new(Cursor::new(compressed)).read_to_end(&mut data)
+                {
+                    Ok(_) => Ok(data),
+                    Err(e) => Err(anyhow::anyhow!("Could not decode self-profile data: {e:?}")),
+                }
+            })
+            .await??;
+
+            Ok(Some(data))
         })
     }
 }

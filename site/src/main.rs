@@ -1,4 +1,4 @@
-use collector::{LocalSelfProfileStorage, S3SelfProfileStorage, SelfProfileStorage};
+use collector::{ExtendedProfileStorage, LocalExtendedProfileStorage, S3SelfProfileStorage};
 use futures::future::FutureExt;
 use parking_lot::RwLock;
 use site::job_queue::create_job_queue_process;
@@ -36,7 +36,7 @@ async fn main() {
         .ok()
         .and_then(|x| x.parse().ok())
         .unwrap_or(30);
-    let self_profile_storage: Box<dyn SelfProfileStorage + Send + Sync> =
+    let self_profile_storage: Box<dyn ExtendedProfileStorage + Send + Sync> =
         match env::var("SELF_PROFILE_STORAGE_S3").ok() {
             Some(_) => {
                 eprintln!("Loading self-profile data from S3");
@@ -44,7 +44,7 @@ async fn main() {
             }
             None => {
                 eprintln!("Loading self-profile data from local directory");
-                Box::new(LocalSelfProfileStorage::default_path())
+                Box::new(LocalExtendedProfileStorage::default_path())
             }
         };
 
