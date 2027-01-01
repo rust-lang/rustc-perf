@@ -66,6 +66,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
     ];
     let all_nonstable = || {
         vec![
+            compile(ASYNC_TRAIT_STRESS),
             compile(AWAIT_CALL_TREE),
             compile(CARGO_0_101_0),
             compile(BITMAPS_3_2_1),
@@ -157,6 +158,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
                 compile(MIR_PATCH_STRESS),
             ];
             let set_1 = vec![
+                compile(ASYNC_TRAIT_STRESS),
                 compile(AWAIT_CALL_TREE),
                 compile(HELLOWORLD),
                 compile(HELLOWORLD_TINY),

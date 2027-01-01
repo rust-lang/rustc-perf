@@ -13,6 +13,11 @@ version = 1
 # details. We currently use reuse-tool version 4.0.3.
 
 [[annotations]]
+path = "async-trait-stress/**"
+SPDX-FileCopyrightText = "The Rust Project Developers (see https://thanks.rust-lang.org)"
+SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+[[annotations]]
 path = "await-call-tree/**"
 SPDX-FileCopyrightText = "The Rust Project Developers (see https://thanks.rust-lang.org)"
 SPDX-License-Identifier = "MIT"

@@ -15,6 +15,7 @@ pub const SYN: &str = "syn";
 pub const TOKIO_WEBPUSH_SIMPLE: &str = "tokio-webpush-simple";
 
 // Non-stable benchmarks
+pub const ASYNC_TRAIT_STRESS: &str = "async-trait-stress";
 pub const AWAIT_CALL_TREE: &str = "await-call-tree";
 pub const BITMAPS_3_2_1: &str = "bitmaps-3.2.1";
 pub const BITMAPS_3_2_1_OLD_SOLVER: &str = "bitmaps-3.2.1-old-solver";
