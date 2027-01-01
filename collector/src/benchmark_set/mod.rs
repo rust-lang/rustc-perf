@@ -152,16 +152,16 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
                 compile(DEREF_SIDEBAR_STRESS),
                 compile(DIESEL_2_2_10),
                 compile(EXTERNS),
+                compile(EZA_0_21_2),
+                compile(HYPER_1_6_0),
                 compile(MIR_PATCH_STRESS),
             ];
             let set_1 = vec![
                 compile(AWAIT_CALL_TREE),
-                compile(EZA_0_21_2),
                 compile(HELLOWORLD),
                 compile(HELLOWORLD_TINY),
                 compile(HTML5EVER_0_31_0),
                 compile(HTML5EVER_0_31_0_OLD_SOLVER),
-                compile(HYPER_1_6_0),
                 compile(IMAGE_0_25_6),
                 compile(INCLUDE_BLOB),
                 compile(ISSUE_46449),
