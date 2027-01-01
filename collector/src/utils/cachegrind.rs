@@ -70,47 +70,26 @@ pub fn cachegrind_annotate(
     Ok(())
 }
 
-/// Creates a diff between two `cgout` files, and annotates the diff.
+/// Writes an annotated Cachegrind diff (`cgout_b - cgout_a`) to `output`.
 pub fn cachegrind_diff(cgout_a: &Path, cgout_b: &Path, output: &Path) -> anyhow::Result<()> {
-    check_installed("valgrind")?;
-    let cgout_diff = tempfile::NamedTempFile::new()?.into_temp_path();
-
-    run_cg_diff(cgout_a, cgout_b, &cgout_diff).context("Cannot run cg_diff")?;
-    annotate_diff(&cgout_diff, output).context("Cannot run cg_annotate")?;
-
-    Ok(())
-}
-
-/// Compares two Cachegrind output files using `cg_diff` and writes the result to `path`.
-fn run_cg_diff(cgout1: &Path, cgout2: &Path, path: &Path) -> anyhow::Result<()> {
-    check_installed("cg_diff")?;
-    let status = Command::new("cg_diff")
-        .arg(r"--mod-filename=s/\/rustc\/[^\/]*\///")
-        .arg("--mod-funcname=s/[.]llvm[.].*//")
-        .arg(cgout1)
-        .arg(cgout2)
-        .stderr(Stdio::inherit())
-        .stdout(File::create(path)?)
-        .status()
-        .context("failed to run `cg_diff`")?;
-
-    anyhow::ensure!(status.success(), "failed to generate cachegrind diff");
-
-    Ok(())
-}
-
-/// Postprocess Cachegrind output file and writes the result to `path`.
-fn annotate_diff(cgout: &Path, path: &Path) -> anyhow::Result<()> {
     check_installed("cg_annotate")?;
     let status = Command::new("cg_annotate")
-        .arg("--show-percs=yes")
-        .arg(cgout)
+        .arg("--diff")
+        .arg("--show-percs")
+        // Match files and functions across different rustc builds.
+        .arg(r"--mod-filename=s/\/rustc\/[^\/]*\///")
+        .arg("--mod-funcname=s/[.]llvm[.].*//")
+        .arg(cgout_a)
+        .arg(cgout_b)
         .stderr(Stdio::inherit())
-        .stdout(File::create(path)?)
+        .stdout(File::create(output)?)
         .status()
-        .context("failed to run `cg_annotate`")?;
+        .context("failed to run `cg_annotate --diff`")?;
 
-    anyhow::ensure!(status.success(), "failed to annotate cachegrind output");
+    anyhow::ensure!(
+        status.success(),
+        "`cg_annotate --diff` failed with {status}"
+    );
 
     Ok(())
 }
