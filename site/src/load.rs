@@ -9,7 +9,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::self_profile::SelfProfileCache;
+use crate::self_profile::ExtendedProfileCache;
 use collector::compile::benchmark::category::Category;
 use collector::{Bound, ExtendedProfileStorage, MasterCommit};
 pub use database::{ArtifactId, Benchmark, Commit};
@@ -99,10 +99,10 @@ pub struct SiteCtxt {
     pub data_summary: BenchmarkDataSummary,
     /// Cached master-branch Rust commits
     pub master_commits: Arc<ArcSwap<MasterCommitCache>>, // outer Arc enables mutation in background task
-    /// Cache for self profile data
-    pub self_profile_cache: Mutex<SelfProfileCache>,
-    /// Resolver for fetching self-profile data
-    pub self_profile_storage: Box<dyn ExtendedProfileStorage + Send + Sync>,
+    /// Cache for extended profile data
+    pub extended_profile_cache: Mutex<ExtendedProfileCache>,
+    /// Resolver for fetching extended profile data
+    pub extended_profile_storage: Box<dyn ExtendedProfileStorage + Send + Sync>,
     /// Database connection pool
     pub pool: Pool,
 }
@@ -174,8 +174,10 @@ impl SiteCtxt {
             master_commits: Arc::new(ArcSwap::new(Arc::new(master_commits))),
             pool,
             landing_page: ArcSwap::new(Arc::new(None)),
-            self_profile_cache: Mutex::new(SelfProfileCache::new(CACHED_SELF_PROFILE_COUNT)),
-            self_profile_storage,
+            extended_profile_cache: Mutex::new(ExtendedProfileCache::new(
+                CACHED_SELF_PROFILE_COUNT,
+            )),
+            extended_profile_storage: self_profile_storage,
         })
     }
 

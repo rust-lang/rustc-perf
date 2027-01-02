@@ -18,8 +18,8 @@ pub mod utils;
 use crate::compile::benchmark::Benchmark;
 use crate::runtime::{BenchmarkGroup, BenchmarkSuite};
 pub use crate::self_profile::{
-    BenchmarkResultId, ExtendedProfileStorage, LocalExtendedProfileStorage, S3SelfProfileStorage,
-    SelfProfileRecord,
+    BenchmarkResultId, CodegenStatsRecord, ExtendedProfileStorage, LocalExtendedProfileStorage,
+    S3SelfProfileStorage, SelfProfileRecord,
 };
 use database::selector::{CompileTestCase, RuntimeTestCase};
 use database::{ArtifactId, ArtifactIdNumber, Connection};

@@ -1,0 +1,26 @@
+// Shared styles of the data tables displayed on the detailed query page.
+// Apply them by adding the `data-table` class to a `<table>`.
+// The first column is expected to contain a label, the remaining columns
+// are expected to contain numbers.
+table.data-table {
+  border-collapse: collapse;
+
+  thead th {
+    padding-left: 1em;
+  }
+
+  tbody td,
+  tbody th {
+    padding-left: 1.5em;
+    white-space: pre;
+  }
+
+  td:not(:first-child),
+  th:not(:first-child) {
+    text-align: right;
+  }
+
+  tbody tr:nth-child(2n + 1) {
+    background-color: var(--color-surface-subtle);
+  }
+}

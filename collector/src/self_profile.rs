@@ -1,4 +1,5 @@
 use crate::compile::benchmark::BenchmarkName;
+use crate::compile::execute::CodegenStats;
 use analyzeme::ProfilingData;
 use anyhow::Context;
 use database::{ArtifactId, CodegenBackend, FrontendThreads, Profile, Scenario, Target};
@@ -39,6 +40,7 @@ impl BenchmarkResultId {
     }
 }
 
+// Below are several "records", i.e. components that can be put into the extended profile storage
 pub struct SelfProfileRecord {
     id: BenchmarkResultId,
 }
@@ -72,6 +74,42 @@ impl SelfProfileRecord {
 
     pub fn path(&self) -> PathBuf {
         self.id.relative_path().join("self-profile.mm_profdata.sz")
+    }
+}
+
+pub struct CodegenStatsRecord {
+    id: BenchmarkResultId,
+}
+
+impl CodegenStatsRecord {
+    pub fn new(id: BenchmarkResultId) -> Self {
+        Self { id }
+    }
+
+    pub fn store(
+        self,
+        storage: &dyn ExtendedProfileStorage,
+        data: PathBuf,
+    ) -> Pin<Box<dyn Future<Output = anyhow::Result<()>> + Send>> {
+        let path = self.path();
+        storage.store(path, data)
+    }
+
+    pub async fn load(
+        &self,
+        storage: &(dyn ExtendedProfileStorage + Sync),
+    ) -> anyhow::Result<Option<CodegenStats>> {
+        let data = storage.load(self.path()).await?;
+        let Some(data) = data else {
+            return Ok(None);
+        };
+        let data: CodegenStats =
+            serde_json::from_slice(&data).context("Cannot deserialize codegen stats")?;
+        Ok(Some(data))
+    }
+
+    fn path(&self) -> PathBuf {
+        self.id.relative_path().join("codegen-stats.json.sz")
     }
 }
 

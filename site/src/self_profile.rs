@@ -7,7 +7,8 @@ use crate::api::{ServerResult, self_profile};
 use crate::load::SiteCtxt;
 use analyzeme::ProfilingData;
 use anyhow::Context;
-use collector::{BenchmarkResultId, SelfProfileRecord};
+use collector::compile::execute::CodegenStats;
+use collector::{BenchmarkResultId, CodegenStatsRecord, SelfProfileRecord};
 use lru::LruCache;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
@@ -95,12 +96,12 @@ impl SelfProfileCacheStats {
 /// The profiles are downloaded from S3 and analysed on each request to the detailed compare result
 /// page, but the post-processed results aren't very large in memory (~50 KiB), so it makes sense
 /// to cache them.
-pub struct SelfProfileCache {
-    profiles: LruCache<BenchmarkResultId, SelfProfileWithAnalysis>,
+pub struct ExtendedProfileCache {
+    profiles: LruCache<BenchmarkResultId, ExtendedProfileWithAnalysis>,
     stats: SelfProfileCacheStats,
 }
 
-impl SelfProfileCache {
+impl ExtendedProfileCache {
     pub fn new(cache_size: usize) -> Self {
         Self {
             profiles: LruCache::new(NonZeroUsize::new(cache_size).unwrap()),
@@ -112,7 +113,7 @@ impl SelfProfileCache {
         &self.stats
     }
 
-    pub fn get(&mut self, key: &BenchmarkResultId) -> Option<SelfProfileWithAnalysis> {
+    pub fn get(&mut self, key: &BenchmarkResultId) -> Option<ExtendedProfileWithAnalysis> {
         match self.profiles.get(key) {
             Some(value) => {
                 self.stats.hit();
@@ -125,41 +126,57 @@ impl SelfProfileCache {
         }
     }
 
-    pub fn insert(&mut self, key: BenchmarkResultId, profile: SelfProfileWithAnalysis) {
+    pub fn insert(&mut self, key: BenchmarkResultId, profile: ExtendedProfileWithAnalysis) {
         self.profiles.put(key, profile);
     }
 }
 
 #[derive(Clone)]
-pub struct SelfProfileWithAnalysis {
-    pub profile: self_profile::SelfProfile,
-    pub profiling_data: analyzeme::AnalysisResults,
+pub struct ExtendedProfileWithAnalysis {
+    pub self_profile: self_profile::SelfProfile,
+    pub self_profile_analysis: analyzeme::AnalysisResults,
     pub compilation_sections: Vec<CompilationSection>,
+    pub codegen_stats: Option<CodegenStats>,
 }
 
 async fn download_and_analyze_self_profile(
     ctxt: &SiteCtxt,
     id: BenchmarkResultId,
     metric: Option<f64>,
-) -> ServerResult<SelfProfileWithAnalysis> {
-    let record = SelfProfileRecord::new(id);
-
-    let profiling_data = record
-        .load(ctxt.self_profile_storage.as_ref())
-        .await
-        .map_err(|e| format!("Cannot fetch raw self-profile data: {e}"))?;
-    let Some(profiling_data) = profiling_data else {
-        return Err("Self-profile data was not found".to_string());
+) -> ServerResult<ExtendedProfileWithAnalysis> {
+    let id2 = id.clone();
+    let self_profile = async move {
+        let self_profile_record = SelfProfileRecord::new(id);
+        let profiling_data = self_profile_record
+            .load(ctxt.extended_profile_storage.as_ref())
+            .await
+            .map_err(|e| format!("Cannot fetch self-profile data: {e}"))?;
+        let Some(profiling_data) = profiling_data else {
+            return Err("Self-profile data was not found".to_string());
+        };
+        ServerResult::Ok(profiling_data)
     };
+    let codegen_stats = async move {
+        let codegen_stats_record = CodegenStatsRecord::new(id2);
+        let codegen_stats = codegen_stats_record
+            .load(ctxt.extended_profile_storage.as_ref())
+            .await
+            .map_err(|e| format!("Cannot fetch codegen stats: {e}"))?;
+        ServerResult::Ok(codegen_stats)
+    };
+
+    let (profiling_data, codegen_stats) = tokio::join!(self_profile, codegen_stats);
+    let (profiling_data, codegen_stats) = (profiling_data?, codegen_stats?);
 
     let compilation_sections = compute_compilation_sections(&profiling_data);
     let profiling_data = profiling_data.perform_analysis();
     let profile = get_self_profile_data(metric, &profiling_data)
         .map_err(|e| format!("Cannot load self-profile data: {e}"))?;
-    Ok(SelfProfileWithAnalysis {
-        profile,
-        profiling_data,
+    Ok(ExtendedProfileWithAnalysis {
+        self_profile: profile,
+        self_profile_analysis: profiling_data,
         compilation_sections,
+        codegen_stats,
     })
 }
 
@@ -232,13 +249,15 @@ pub(crate) async fn fetch_self_profile(
     ctxt: &SiteCtxt,
     id: BenchmarkResultId,
     metric: Option<f64>,
-) -> ServerResult<SelfProfileWithAnalysis> {
-    let cache_result = ctxt.self_profile_cache.lock().get(&id);
+) -> ServerResult<ExtendedProfileWithAnalysis> {
+    let cache_result = ctxt.extended_profile_cache.lock().get(&id);
     match cache_result {
         Some(res) => Ok(res),
         None => {
             let profile = download_and_analyze_self_profile(ctxt, id.clone(), metric).await?;
-            ctxt.self_profile_cache.lock().insert(id, profile.clone());
+            ctxt.extended_profile_cache
+                .lock()
+                .insert(id, profile.clone());
             Ok(profile)
         }
     }

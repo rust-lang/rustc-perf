@@ -47,9 +47,20 @@ export interface ProfileData {
   artifact_sizes: ArtifactSize[];
 }
 
-export interface SelfProfileResponse {
+export interface ExtendedProfileResponse {
   profile: ProfileData;
-  base_profile_delta?: ProfileDataDelta;
+  base_profile_delta: ProfileDataDelta | null;
+  codegen_stats: CodegenStats | null;
+  codegen_stats_baseline: CodegenStats | null;
+}
+
+export interface MonoItem {
+  name: string;
+  size_estimate: number;
+}
+
+export interface CodegenStats {
+  items: MonoItem[];
 }
 
 export interface ProfileDataDelta {
@@ -274,7 +285,7 @@ export interface TableRowData {
 }
 
 export function createTableData(
-  data: SelfProfileResponse | null
+  data: ExtendedProfileResponse | null
 ): TableRowData[] {
   if (!data) return [];
   const result: TableRowData[] = [];
@@ -354,7 +365,7 @@ function createRowData(
   };
 }
 
-export function createArtifactData(data: SelfProfileResponse | null): {
+export function createArtifactData(data: ExtendedProfileResponse | null): {
   name: string;
   size: string;
   sizeDelta: string;

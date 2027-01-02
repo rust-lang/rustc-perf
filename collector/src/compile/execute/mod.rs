@@ -16,8 +16,9 @@ use bencher::Bencher;
 use std::collections::HashMap;
 use std::env;
 use std::fs;
+use std::fs::File;
 use std::future::Future;
-use std::io::ErrorKind;
+use std::io::{BufReader, BufWriter, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::{self, Command};
@@ -707,6 +708,8 @@ enum DeserializeStatError {
 pub struct ExtendedProfileData {
     // Path to a .mm_profdata file with self-profile results.
     pub self_profile_profdata_path: PathBuf,
+    // Path to a codegen statistics file parsed out of `-Zdump-mono-stats` output.
+    pub codegen_stats_path: Option<PathBuf>,
 }
 
 fn process_stat_output(
@@ -729,6 +732,7 @@ fn process_stat_output(
 
     let mut self_profile_dir: Option<PathBuf> = None;
     let mut self_profile_crate: Option<String> = None;
+    let mut cgu_stats_file: Option<PathBuf> = None;
     for line in stdout.lines() {
         if let Some(stripped) = line.strip_prefix("!self-profile-dir:") {
             self_profile_dir = Some(PathBuf::from(stripped));
@@ -736,6 +740,10 @@ fn process_stat_output(
         }
         if let Some(stripped) = line.strip_prefix("!self-profile-crate:") {
             self_profile_crate = Some(String::from(stripped));
+            continue;
+        }
+        if let Some(stripped) = line.strip_prefix("!mono-stats-file:") {
+            cgu_stats_file = Some(PathBuf::from(stripped));
             continue;
         }
         if let Some(counter_file) = line.strip_prefix("!counters-file:") {
@@ -836,11 +844,20 @@ fn process_stat_output(
         }
         _ => (None, None),
     };
+    let codegen_stats_path = match cgu_stats_file.map(process_cgu_stats) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(error)) => {
+            log::error!("Cannot parse CGU stats data: {error:?}");
+            None
+        }
+        None => None,
+    };
     Ok((
         stats,
         profile,
         profile_path.map(|path| ExtendedProfileData {
             self_profile_profdata_path: path,
+            codegen_stats_path,
         }),
     ))
 }
@@ -876,7 +893,7 @@ impl Stats {
     }
 }
 
-#[derive(serde::Deserialize, Clone)]
+#[derive(Clone)]
 pub struct SelfProfileAnalysis {
     pub artifact_sizes: Vec<ArtifactSize>,
 }
@@ -939,4 +956,59 @@ fn parse_self_profile(
         (None, None)
     };
     Ok((profile, files))
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct MonoItemStats {
+    pub name: String,
+    pub size_estimate: u64,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct CodegenStats {
+    pub items: Vec<MonoItemStats>,
+}
+
+/// Loads CGU statistics out of the JSON file produced by `-Zdump-mono-stats` located at `path`.
+/// The statistics are parsed, normalized into a stable format expected by rustc-perf, and then
+/// written into a new file in the same directory, from which it will be uploaded to extended
+/// profile storage.
+pub fn process_cgu_stats(path: PathBuf) -> anyhow::Result<PathBuf> {
+    let start = Instant::now();
+
+    #[derive(serde::Deserialize)]
+    struct MonoItem {
+        name: String,
+        size_estimate: u64,
+    }
+
+    // Load and parse the stats from rustc
+    let file = BufReader::new(File::open(&path)?);
+    let items: Vec<MonoItem> = serde_json::from_reader(file)
+        .with_context(|| anyhow::anyhow!("Cannot deserialize codegen stats from {path:?}"))?;
+
+    // Renormalize them to our expected format, to avoid any surprises
+    let stats = CodegenStats {
+        items: items
+            .into_iter()
+            .map(|item| MonoItemStats {
+                name: item.name,
+                size_estimate: item.size_estimate,
+            })
+            .collect(),
+    };
+
+    // Store them under a new path
+    let normalized_path = path.with_extension("normalized.json");
+    let mut file = BufWriter::new(File::create(&normalized_path)?);
+    serde_json::to_writer(&mut file, &stats)
+        .context("Cannot re-serialize normalized codegen stats")?;
+    file.flush()?;
+
+    log::trace!(
+        "Codegen stats processing duration: {}",
+        start.elapsed().as_secs_f64()
+    );
+
+    Ok(normalized_path)
 }

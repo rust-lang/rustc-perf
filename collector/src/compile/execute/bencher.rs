@@ -8,7 +8,7 @@ use crate::compile::execute::{
     DeserializeStatError, ExtendedProfileData, PerfTool, ProcessOutputData, Processor, Retry,
     Stats, rustc,
 };
-use crate::self_profile::{BenchmarkResultId, SelfProfileRecord};
+use crate::self_profile::{BenchmarkResultId, CodegenStatsRecord, SelfProfileRecord};
 use crate::toolchain::Toolchain;
 use crate::utils::git::get_rustc_perf_commit;
 use crate::{CollectorCtx, ExtendedProfileStorage};
@@ -46,9 +46,9 @@ pub struct BenchProcessor<'a> {
     artifact: &'a database::ArtifactId,
     collector_ctx: &'a CollectorCtx,
     is_first_collection: bool,
-    self_profile_storage: Option<&'a dyn ExtendedProfileStorage>,
+    extended_profile_storage: Option<&'a dyn ExtendedProfileStorage>,
+    extended_profile_data: Vec<RecordedExtendedProfileData>,
     tries: u8,
-    self_profiles: Vec<RecordedExtendedProfileData>,
     rustc_perf_version: String,
 }
 
@@ -83,9 +83,9 @@ impl<'a> BenchProcessor<'a> {
             artifact,
             collector_ctx,
             is_first_collection: true,
-            self_profile_storage,
+            extended_profile_storage: self_profile_storage,
             tries: 0,
-            self_profiles: vec![],
+            extended_profile_data: vec![],
             rustc_perf_version: get_rustc_perf_commit(),
         }
     }
@@ -133,7 +133,7 @@ impl<'a> BenchProcessor<'a> {
 
 impl Processor for BenchProcessor<'_> {
     fn perf_tool(&self) -> PerfTool {
-        if self.is_first_collection && self.self_profile_storage.is_some() {
+        if self.is_first_collection && self.extended_profile_storage.is_some() {
             if cfg!(unix) {
                 PerfTool::BenchTool(Bencher::PerfStatSelfProfile)
             } else {
@@ -190,14 +190,15 @@ impl Processor for BenchProcessor<'_> {
                     let collection = self.conn.collection_id(&self.rustc_perf_version).await;
 
                     if let Some(self_profile_data) = res.2 {
-                        self.self_profiles.push(RecordedExtendedProfileData {
-                            scenario,
-                            profile,
-                            codegen_backend: data.backend.into(),
-                            target: data.target.into(),
-                            frontend_threads,
-                            data: self_profile_data,
-                        });
+                        self.extended_profile_data
+                            .push(RecordedExtendedProfileData {
+                                scenario,
+                                profile,
+                                codegen_backend: data.backend.into(),
+                                target: data.target.into(),
+                                frontend_threads,
+                                data: self_profile_data,
+                            });
 
                         // If the gathered metrics were produced with self profile enabled, then they
                         // are not realistic. Do not store the metrics that are affected by
@@ -245,13 +246,13 @@ impl Processor for BenchProcessor<'_> {
 
     fn postprocess_results<'b>(&'b mut self) -> Pin<Box<dyn Future<Output = ()> + 'b>> {
         Box::pin(async move {
-            if let Some(self_profile_storage) = self.self_profile_storage {
+            if let Some(extended_profile_storage) = self.extended_profile_storage {
                 let start = Instant::now();
-                let profile_count = self.self_profiles.len();
+                let profile_count = self.extended_profile_data.len();
 
                 // Buffer up to 10 self-profile stores at a time.
                 let mut futures = JoinSet::new();
-                for profile in self.self_profiles.drain(..) {
+                for data in self.extended_profile_data.drain(..) {
                     if futures.len() == 10
                         && let Err(error) = futures.join_next().await.unwrap().unwrap()
                     {
@@ -261,17 +262,24 @@ impl Processor for BenchProcessor<'_> {
                     let id = BenchmarkResultId {
                         artifact_id: self.collector_ctx.artifact_id.clone(),
                         benchmark: self.benchmark.clone(),
-                        profile: profile.profile,
-                        scenario: profile.scenario,
-                        frontend_threads: profile.frontend_threads,
-                        backend: profile.codegen_backend,
-                        target: profile.target,
+                        profile: data.profile,
+                        scenario: data.scenario,
+                        frontend_threads: data.frontend_threads,
+                        backend: data.codegen_backend,
+                        target: data.target,
                     };
-                    let record = SelfProfileRecord::new(id);
-                    futures.spawn(record.store(
-                        self_profile_storage,
-                        profile.data.self_profile_profdata_path,
+                    let self_profile_record = SelfProfileRecord::new(id.clone());
+                    futures.spawn(self_profile_record.store(
+                        extended_profile_storage,
+                        data.data.self_profile_profdata_path,
                     ));
+                    if let Some(codegen_stats_path) = data.data.codegen_stats_path {
+                        let codegen_stats_record = CodegenStatsRecord::new(id);
+                        futures.spawn(
+                            codegen_stats_record
+                                .store(extended_profile_storage, codegen_stats_path),
+                        );
+                    }
                 }
                 for result in futures.join_all().await {
                     if let Err(error) = result {

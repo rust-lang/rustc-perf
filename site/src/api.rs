@@ -515,9 +515,22 @@ pub mod self_profile {
     }
 
     #[derive(Debug, Serialize)]
+    pub struct MonoItemStats {
+        pub name: String,
+        pub size_estimate: u64,
+    }
+
+    #[derive(Debug, Serialize)]
+    pub struct CodegenStatsResponse {
+        pub items: Vec<MonoItemStats>,
+    }
+
+    #[derive(Debug, Serialize)]
     pub struct Response {
         pub base_profile_delta: Option<SelfProfileDelta>,
         pub profile: SelfProfile,
+        pub codegen_stats_baseline: Option<CodegenStatsResponse>,
+        pub codegen_stats: Option<CodegenStatsResponse>,
     }
 
     #[derive(Serialize, Debug, Clone)]
