@@ -104,6 +104,9 @@ compiler in interesting ways.
   `match` code that caused bad performance in the past.
 - **mir-path-stress**: Stress test for MirPatch on large functions that trigger a lot of SROA transforms.
   Originally reported in [#121354](https://github.com/rust-lang/rust/issues/121354)
+- **nested-closure-outlives**: A chain of closures that repeats an inner
+  return type containing a borrow. Stresses closure lifetime requirement
+  propagation ([rust-lang/rust#61324](https://github.com/rust-lang/rust/issues/61324)).
 - **projection-caching**: A small program that causes extremely, deeply nested
   types which stress the trait system's projection cache. Removing that cache
   resulted in hours long compilations for some programs using futures,

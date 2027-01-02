@@ -98,6 +98,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
             compile(MIR_PATCH_STRESS),
             compile(NALGEBRA_0_33_0),
             compile(NALGEBRA_0_33_0_OLD_SOLVER),
+            compile(NESTED_CLOSURE_OUTLIVES),
             compile(TRAIT_SOLVER_STRESS),
             compile(PROJECTION_CACHING),
             compile(REGEX_AUTOMATA_0_4_8),
@@ -155,6 +156,7 @@ pub fn get_benchmark_sets_for_target(target: Target) -> Vec<BenchmarkSet> {
                 compile(EZA_0_21_2),
                 compile(HYPER_1_6_0),
                 compile(MIR_PATCH_STRESS),
+                compile(NESTED_CLOSURE_OUTLIVES),
             ];
             let set_1 = vec![
                 compile(AWAIT_CALL_TREE),
